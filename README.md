@@ -40,6 +40,32 @@ often the built-in one, so a plugged-in webcam is usually camera 1:
 - **Wrong camera**: try another number. Numbers can change when a camera is unplugged
   or disabled; if the webcam is the only camera, it is `--source 0`.
 
+## Teach it a new object
+
+**1. Collect photos.** This tool takes photos and labels them as you go:
+
+```powershell
+.venv\Scripts\python -m camerarec.collect pen --source 1
+```
+
+| Key | Action |
+| --- | --- |
+| `SPACE` | Freeze the picture, then drag a box around the object: `ENTER` saves, `C` cancels |
+| `N` | Save a photo without the object |
+| `U` | Undo the last photo of this session |
+| `Q` | Quit; run the command again later to add more |
+
+For a useful first model, aim for about 150 photos with the object and 40 without:
+
+- Show exactly one of the object per photo, with a tight box around all of it.
+- Vary the angle, distance, background, light, and how your hand covers it.
+- Use several different pens, not just one.
+- In the photos without it, include lookalikes such as pencils, cables and fingers.
+
+Photos are saved in `data/`, which Git ignores.
+
+**2. Train.** Coming next in v0.2.
+
 ## How it works
 
 ```
