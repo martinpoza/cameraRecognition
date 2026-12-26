@@ -35,6 +35,7 @@ select { width: 100%; margin-bottom: 8px; }
 label span { float: right; color: var(--dim); }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .hint, #fps, #train-text { color: var(--dim); font-size: 13px; }
+#train-percent { margin: 0 0 4px; font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #train-text { margin: 8px 0; overflow-wrap: anywhere; }
 #train-text.bad { color: var(--bad); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-left: auto; }

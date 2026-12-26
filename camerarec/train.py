@@ -195,6 +195,7 @@ def train(name: str, epochs: int) -> None:
             module.eval()  # batches are too small to update these statistics
 
     started = time.perf_counter()
+    steps, step, reported = epochs * batches, 0, -1
     for epoch in range(1, epochs + 1):
         rng.shuffle(samples)
         losses = []
@@ -216,15 +217,20 @@ def train(name: str, epochs: int) -> None:
             optimizer.step()
             schedule.step()
             losses.append(loss.item())
-        elapsed = time.perf_counter() - started
-        report(
-            state="training", epoch=epoch, epochs=epochs,
-            loss=round(float(np.mean(losses)), 3),
-            seconds_left=round(elapsed / epoch * (epochs - epoch)),
-        )
+            step += 1
+            # 100% is kept for when the model is tested and ready to use.
+            percent = min(99, step * 100 // steps)
+            if percent > reported:
+                reported = percent
+                elapsed = time.perf_counter() - started
+                report(
+                    state="training", percent=percent, epoch=epoch, epochs=epochs,
+                    loss=round(float(np.mean(losses)), 3),
+                    seconds_left=round(elapsed / step * (steps - step)),
+                )
 
     # Test the exported file itself, exactly as the app will run it.
-    report(state="testing", epoch=epochs, epochs=epochs)
+    report(state="testing", percent=99, epoch=epochs, epochs=epochs)
     CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=CUSTOM_DIR) as folder:
         path = Path(folder) / f"{name}.onnx"
@@ -233,7 +239,7 @@ def train(name: str, epochs: int) -> None:
         os.replace(path, CUSTOM_DIR / path.name)
     results |= {"photos": len(photos), "trained_at": time.strftime("%Y-%m-%d %H:%M")}
     (CUSTOM_DIR / f"{name}.json").write_text(json.dumps(results))
-    report(state="done", epoch=epochs, epochs=epochs, results=results)
+    report(state="done", percent=100, epoch=epochs, epochs=epochs, results=results)
 
 
 def main() -> None:

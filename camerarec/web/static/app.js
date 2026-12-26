@@ -115,11 +115,15 @@ function showTraining() {
   $("train").disabled = !current || missing > 0;
   $("train").textContent = !current ? "Train" : counts.model ? `Train ${current} again` : `Train ${current}`;
   $("train-cancel").hidden = !active;
-  $("train-bar").hidden = !active;
+  $("train-bar").hidden = $("train-percent").hidden = !active;
+  // Trainings started before percentages were reported only give their round.
+  const percent = job.percent ?? Math.min(99, Math.floor((100 * (job.epoch || 0)) / (job.epochs || 1)));
   if (active) {
-    if (job.epoch) $("train-bar").value = job.epoch / job.epochs;
-    else $("train-bar").removeAttribute("value");
+    $("train-bar").value = percent;
+    $("train-percent").textContent = `${percent}%`;
   }
+  // Also in the tab's title, to follow it from another tab.
+  document.title = active ? `${percent}% trained - cameraRecognition` : "cameraRecognition";
   let text = "";
   const failed = !active && job.state === "failed" && job.object === current;
   if (active) {
