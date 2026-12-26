@@ -7,7 +7,7 @@ from pathlib import Path
 
 import cv2
 
-from .detectors import DETECTORS
+from .detectors import available_detectors
 from .overlay import draw_status, draw_tracks
 from .source import FrameSource
 from .tracker import IouTracker
@@ -16,12 +16,13 @@ WINDOW = "camerarec"
 
 
 def parse_args() -> argparse.Namespace:
+    names = list(available_detectors())
     parser = argparse.ArgumentParser(prog="camerarec", description=__doc__)
     parser.add_argument(
         "--source", default="0", help="camera number, stream URL or video path"
     )
     parser.add_argument(
-        "--detect", nargs="+", choices=DETECTORS, default=list(DETECTORS),
+        "--detect", nargs="+", choices=names, default=names,
         help="which detectors to run (default: all)",
     )
     parser.add_argument("--output", help="also save the annotated video to this .mp4")
@@ -30,7 +31,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def run(args: argparse.Namespace) -> None:
-    detectors = [DETECTORS[name]() for name in args.detect]
+    available = available_detectors()
+    detectors = [available[name]() for name in args.detect]
     source = FrameSource(args.source)
     tracker = IouTracker()
     writer = None

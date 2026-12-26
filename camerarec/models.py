@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+CUSTOM_DIR = MODELS_DIR / "custom"  # models trained by the user
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,13 @@ YOLOX_TINY = ModelFile(
     "yolox_tiny.onnx",
     "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx",
     "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7",
+)
+# Starting point for training new objects; only needed for that.
+SSDLITE = ModelFile(
+    "ssdlite320_mobilenet_v3_large_coco.pth",
+    "https://download.pytorch.org/models/"
+    "ssdlite320_mobilenet_v3_large_coco-a79551df.pth",
+    "a79551df90c79834bcd3bb3845ef9d966b5449a3a9b2833ae8404778ca5d65d2",
 )
 YUNET = ModelFile(
     "face_detection_yunet_2023mar.onnx",
@@ -59,5 +67,5 @@ def download(model: ModelFile) -> None:
 
 
 if __name__ == "__main__":
-    for model_file in (YOLOX_TINY, YUNET):
+    for model_file in (YOLOX_TINY, YUNET, SSDLITE):
         download(model_file)

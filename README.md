@@ -15,7 +15,7 @@ python -m venv .venv
 .venv\Scripts\python -m camerarec
 ```
 
-The third command downloads the two pre-trained models (about 20 MB).
+The third command downloads the pre-trained models (about 35 MB).
 In the window, press `S` to save a picture and `Q` to quit.
 
 | Option | Example |
@@ -42,29 +42,37 @@ often the built-in one, so a plugged-in webcam is usually camera 1:
 
 ## Teach it a new object
 
-**1. Collect photos.** This tool takes photos and labels them as you go:
+Everything happens on a local web page: watch the camera, label photos and train.
 
 ```powershell
-.venv\Scripts\python -m camerarec.collect pen --source 1
+.venv\Scripts\python -m pip install -r requirements-train.txt
+.venv\Scripts\python -m camerarec.web --source 1
 ```
 
-| Key | Action |
-| --- | --- |
-| `SPACE` | Freeze the picture, then drag a box around the object: `ENTER` saves, `C` cancels |
-| `N` | Save a photo without the object |
-| `U` | Undo the last photo of this session |
-| `Q` | Quit; run the command again later to add more |
+The first command is only needed once. The page opens at <http://localhost:8000>.
 
-For a useful first model, aim for about 150 photos with the object and 40 without:
+1. **Object**: add its name, such as `pen`.
+2. **Photos**: press `Space`, drag a tight box around the object, press `Enter`. If the
+   object is not in the picture, press `N` instead.
+3. **Train**: press the button. When it finishes, the camera starts recognising the
+   object.
 
-- Show exactly one of the object per photo, with a tight box around all of it.
+Training unlocks at 20 photos, but aim for about 150 with the object and 40 without:
+
 - Vary the angle, distance, background, light, and how your hand covers it.
 - Use several different pens, not just one.
 - In the photos without it, include lookalikes such as pencils, cables and fingers.
 
-Photos are saved in `data/`, which Git ignores.
+Training runs on the CPU. As a guide, 190 photos take roughly 15 to 20 minutes on a
+laptop with an i7-10510U. Keep it plugged in: on battery, both training and live
+recognition can be about half as fast. About 20% of the photos are kept out of training, and the page
+shows how many objects the model found in those.
 
-**2. Train.** Coming next in v0.2.
+### How training works
+
+It fine-tunes SSDLite MobileNetV3, which already knows 80 objects, so it needs far fewer
+photos than starting from zero. The result is exported to ONNX in `models/custom/`, and
+the test runs on that exported file, exactly as the app uses it.
 
 ## How it works
 
@@ -77,12 +85,12 @@ video
 
 Each stage only knows the shared types in `camerarec/types.py`. To add a detector,
 write a class with a `detect(frame)` method that returns `Detection` objects and
-register it in `camerarec/detectors/__init__.py`.
+register it in `camerarec/detectors/__init__.py`. Models you train are found automatically.
 
 ## Roadmap
 
 - [x] **v0.1** Detect objects and faces, track them, show information
-- [ ] **v0.2** Train a custom detector for a new object (a pen)
+- [x] **v0.2** Local web page to label photos and train new objects
 - [ ] **v0.3** Recognise enrolled people by face, with their consent
 - [ ] **v0.4** Body pose, and simple actions such as sitting, walking or waving
 - [ ] **v0.5** Recognise enrolled people by the way they walk (gait)
@@ -91,20 +99,23 @@ register it in `camerarec/detectors/__init__.py`.
 ## Current limits
 
 - Objects are limited to the 80 COCO classes (person, cup, bottle, cell phone,
-  book, scissors...). A pen is not one of them.
+  book, scissors...). For anything else,
+  such as a pen, train your own.
+- Each trained object is a separate model, so every one you add lowers the speed a little.
 - Faces are detected, not identified.
 - Tracking uses box overlap only, so ids can change after a long occlusion or
   very fast movement.
 
 ## Privacy
 
-Frames are processed on your computer and are only stored when you press `S` or use
-`--output`. The `captures/` and `data/` folders are ignored by Git.
+Frames are processed on your computer and are only stored when you press `S`, use
+`--output` or save a training photo. The web page only accepts connections from this
+computer. The `captures/` and `data/` folders are ignored by Git.
 
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pip install -r requirements-dev.txt -r requirements-train.txt
 .venv\Scripts\python -m pytest
 ```
 
@@ -112,3 +123,4 @@ Frames are processed on your computer and are only stored when you press `S` or 
 
 - [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0): object detection
 - [YuNet, from OpenCV Zoo](https://github.com/opencv/opencv_zoo) (MIT): face detection
+- [SSDLite MobileNetV3, from torchvision](https://github.com/pytorch/vision) (BSD 3-Clause): starting point for training

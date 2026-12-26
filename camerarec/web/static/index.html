@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cameraRecognition</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>cameraRecognition</h1>
+    <form id="camera-form">
+      <label for="source">Camera</label>
+      <input id="source" size="10" autocomplete="off" title="Camera number, or a phone stream address">
+      <button>Connect</button>
+      <span id="fps"></span>
+    </form>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="picture">
+        <img id="live" src="/stream" alt="Live camera">
+        <canvas id="canvas" hidden></canvas>
+        <p id="camera-error" role="alert" hidden></p>
+      </div>
+      <div id="live-tools" class="tools">
+        <button id="take" class="primary">Take photo <kbd>Space</kbd></button>
+        <div id="detectors" class="chips" aria-label="What to recognise"></div>
+      </div>
+      <div id="label-tools" class="tools" hidden>
+        <button id="save" class="primary" disabled>Save <kbd>Enter</kbd></button>
+        <button id="save-empty">No object here <kbd>N</kbd></button>
+        <button id="undo" disabled>Undo box</button>
+        <button id="cancel">Cancel <kbd>Esc</kbd></button>
+        <span class="hint">Drag a tight box around the whole object</span>
+      </div>
+    </section>
+
+    <aside>
+      <section>
+        <h2>1. Object</h2>
+        <select id="object" aria-label="Object"></select>
+        <form id="new-object">
+          <input id="new-name" placeholder="New object, e.g. pen" aria-label="New object name"
+                 maxlength="40" autocomplete="off">
+          <button>Add</button>
+        </form>
+      </section>
+      <section>
+        <h2>2. Photos</h2>
+        <label>With it <span id="with-count"></span><progress id="with-bar" max="150"></progress></label>
+        <label>Without it <span id="without-count"></span><progress id="without-bar" max="40"></progress></label>
+        <p class="hint">Change the angle, distance, light and background between photos.</p>
+      </section>
+      <section>
+        <h2>3. Train</h2>
+        <button id="train" class="primary wide" disabled>Train</button>
+        <progress id="train-bar" max="1" hidden></progress>
+        <p id="train-text" aria-live="polite"></p>
+        <button id="train-cancel" class="wide" hidden>Stop training</button>
+      </section>
+    </aside>
+
+    <section class="gallery">
+      <h2>Saved photos</h2>
+      <div id="photos"></div>
+    </section>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

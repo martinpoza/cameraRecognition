@@ -1,0 +1,91 @@
+import time
+
+import numpy as np
+import pytest
+
+from camerarec import dataset
+from camerarec.web import server, training
+from camerarec.web.engine import Engine
+
+
+@pytest.fixture
+def web(monkeypatch, tmp_path):
+    monkeypatch.setattr(dataset, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(server, "CUSTOM_DIR", tmp_path / "custom")
+    engine = Engine("0")  # never started, so no camera is opened
+    engine._frame = np.zeros((100, 200, 3), np.uint8)
+    job = training.TrainingJob(on_done=engine.reload, on_end=lambda: None)
+    client = server.create_app(engine, job).test_client()
+    client.engine, client.job = engine, job
+    return client
+
+
+def save(web, boxes, name="pen"):
+    key = web.post("/api/snapshot", json={}).json["id"]
+    assert web.get(f"/api/snapshot/{key}.jpg").status_code == 200
+    return web.post("/api/photos", json={"object": name, "snapshot": key, "boxes": boxes})
+
+
+def test_label_list_and_delete(web):
+    photo = save(web, [[0.1, 0.1, 0.5, 0.5]]).json["photo"]
+    save(web, [])
+    status = web.get("/api/status").json
+    assert [(o["with"], o["without"]) for o in status["objects"]] == [(1, 1)]
+    assert len(web.get("/api/photos/pen").json) == 2
+    assert web.get(f"/photos/pen/{photo}.jpg").mimetype == "image/jpeg"
+    assert web.delete(f"/api/photos/pen/{photo}").status_code == 200
+    assert web.get(f"/photos/pen/{photo}.jpg").status_code == 404
+
+
+def test_bad_photos_are_rejected(web):
+    assert save(web, [[0.1, 0.1, 0.5]]).status_code == 400
+    assert save(web, [[0.5, 0.1, 0.1, 0.5]]).status_code == 400
+    assert save(web, [], name="../x").status_code == 400
+    assert save(web, [], name="faces").status_code == 400
+    old = {"object": "pen", "snapshot": "old", "boxes": []}
+    assert web.post("/api/photos", json=old).status_code == 400
+
+
+def test_other_sites_are_blocked(web):
+    assert web.get("/api/status", headers={"Host": "evil.example"}).status_code == 403
+    assert web.get("/stream", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+
+
+def test_camera_source_cannot_be_a_file(web):
+    assert web.post("/api/camera", json={"source": "C:/secret.mp4"}).status_code == 400
+    assert web.post("/api/camera", json={"source": "2"}).status_code == 200
+    assert web.engine.source == "2"
+
+
+def test_training_needs_enough_photos(web):
+    response = web.post("/api/train", json={"object": "pen"})
+    assert response.status_code == 400
+    assert "20 photos" in response.json["error"]
+
+
+@pytest.mark.parametrize(
+    "script, state",
+    [
+        ("import json; print(json.dumps({'state': 'done', 'results': {}}))", "done"),
+        ("raise RuntimeError('boom')", "failed"),
+        ("import time; time.sleep(30)", "cancelled"),
+    ],
+)
+def test_training_job_outcomes(monkeypatch, script, state):
+    real = training.subprocess.Popen
+    monkeypatch.setattr(
+        training.subprocess, "Popen",
+        lambda args, **options: real([args[0], "-c", script], **options),
+    )
+    events = []
+    job = training.TrainingJob(on_done=events.append, on_end=lambda: events.append("end"))
+    job.start("pen")
+    if state == "cancelled":
+        job.cancel()
+    deadline = time.time() + 15
+    while job.active and time.time() < deadline:
+        time.sleep(0.02)
+    assert job.status["state"] == state
+    assert events == (["end", "pen"] if state == "done" else ["end"])
+    if state == "failed":
+        assert "boom" in job.status["error"]
