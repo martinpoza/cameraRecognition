@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Downloaded with: python -m camerarec.models
+models/
+# Never publish camera footage by accident
+captures/
+data/
+*.mp4
