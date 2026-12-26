@@ -1,5 +1,6 @@
 import time
 
+import cv2
 import numpy as np
 import pytest
 
@@ -89,3 +90,25 @@ def test_training_job_outcomes(monkeypatch, script, state):
     assert events == (["end", "pen"] if state == "done" else ["end"])
     if state == "failed":
         assert "boom" in job.status["error"]
+
+
+def test_uploaded_photo_is_shrunk_and_can_be_labelled(web):
+    jpeg = cv2.imencode(".jpg", np.zeros((3000, 4000, 3), np.uint8))[1].tobytes()
+    key = web.post("/api/upload", data=jpeg).json["id"]
+    photo = {"object": "pen", "snapshot": key, "boxes": [[0.1, 0.1, 0.5, 0.5]]}
+    name = web.post("/api/photos", json=photo).json["photo"]
+    assert dataset.Dataset("pen").read(name).shape == (960, 1280, 3)
+
+
+@pytest.mark.parametrize("data", [b"", b"not a photo"])
+def test_unreadable_upload_is_rejected(web, data):
+    response = web.post("/api/upload", data=data)
+    assert response.status_code == 400
+    assert "JPG or PNG" in response.json["error"]
+
+
+def test_huge_upload_is_rejected(web, monkeypatch):
+    web.application.config["MAX_CONTENT_LENGTH"] = 10
+    response = web.post("/api/upload", data=b"x" * 11)
+    assert response.status_code == 413
+    assert "larger than" in response.json["error"]

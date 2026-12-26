@@ -27,14 +27,17 @@
       </div>
       <div id="live-tools" class="tools">
         <button id="take" class="primary">Take photo <kbd>Space</kbd></button>
+        <button id="upload">Upload photos</button>
+        <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
         <div id="detectors" class="chips" aria-label="What to recognise"></div>
       </div>
       <div id="label-tools" class="tools" hidden>
         <button id="save" class="primary" disabled>Save <kbd>Enter</kbd></button>
         <button id="save-empty">No object here <kbd>N</kbd></button>
         <button id="undo" disabled>Undo box</button>
-        <button id="cancel">Cancel <kbd>Esc</kbd></button>
-        <span class="hint">Drag a tight box around the whole object</span>
+        <button id="cancel"><span id="cancel-text">Cancel</span> <kbd>Esc</kbd></button>
+        <button id="stop-upload" hidden>Stop upload</button>
+        <span id="label-hint" class="hint">Drag a tight box around the whole object</span>
       </div>
     </section>
 

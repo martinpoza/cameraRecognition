@@ -54,6 +54,7 @@ The first command is only needed once. The page opens at <http://localhost:8000>
 1. **Object**: add its name, such as `pen`.
 2. **Photos**: press `Space`, drag a tight box around the object, press `Enter`. If the
    object is not in the picture, press `N` instead.
+   You can also press **Upload photos** to label JPG, PNG or WebP files, several at once.
 3. **Train**: press the button. When it finishes, the camera starts recognising the
    object.
 

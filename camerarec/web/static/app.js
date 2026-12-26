@@ -10,13 +10,16 @@ let shot = null;      // {id, image} while labelling a frozen picture
 let boxes = [];       // [x1, y1, x2, y2] from 0 to 1
 let drag = null;
 let busy = false;
+let uploads = [];     // chosen files still waiting to be labelled
+let uploadTotal = 0;
 let galleryKey = "";
 
 async function api(method, path, data) {
+  const isFile = data instanceof Blob;
   const response = await fetch(path, {
     method,
-    headers: data ? { "Content-Type": "application/json" } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    headers: data && !isFile ? { "Content-Type": "application/json" } : {},
+    body: data && !isFile ? JSON.stringify(data) : data,
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || `Something went wrong (${response.status})`);
@@ -51,7 +54,7 @@ async function refresh() {
     return;
   }
   const { camera } = status;
-  $("camera-error").hidden = !camera.error;
+  $("camera-error").hidden = !camera.error || Boolean(shot);
   $("camera-error").textContent = camera.error || "";
   $("fps").textContent = camera.error ? "" : `${camera.fps} FPS`;
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
@@ -99,6 +102,7 @@ function showObject() {
   $("without-count").textContent = `${counts.without} of 40`;
   $("with-bar").value = counts.with;
   $("without-bar").value = counts.without;
+  $("upload").disabled = !current;
   $("take").disabled = !current || Boolean(status.camera.error);
 }
 
@@ -185,24 +189,53 @@ function setLabelling(on) {
   canvas.hidden = !on;
   $("live-tools").hidden = on;
   $("label-tools").hidden = !on;
-  if (!on) { shot = null; boxes = []; drag = null; }
+  if (!on) { shot = null; boxes = []; drag = null; uploads = []; }
 }
 
 async function takePhoto() {
   const { id } = await api("POST", "/api/snapshot", {});
+  uploadTotal = 0;
+  await label(id);
+}
+
+// Show the next chosen file, passing over any that cannot be read.
+async function nextUpload() {
+  const problems = [];
+  let shown = false;
+  while (uploads.length && !shown) {
+    const file = uploads.shift();
+    try {
+      await label((await api("POST", "/api/upload", file)).id);
+      shown = true;
+    } catch (error) {
+      problems.push(`${file.name}: ${error.message}`);
+    }
+  }
+  if (!shown) setLabelling(false);
+  if (problems.length > 1) toast(`${problems.length} files were skipped. ${problems[0]}`);
+  else if (problems.length) toast(problems[0]);
+}
+
+async function label(id) {
   const image = new Image();
   image.src = `/api/snapshot/${id}.jpg`;
   await image.decode();
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
+  canvas.style.width = `min(100%, ${75 * canvas.width / canvas.height}vh)`; // fit tall photos
   setLabelling(true);
   shot = { id, image };
+  boxes = [];
+  const position = uploadTotal ? `Photo ${uploadTotal - uploads.length} of ${uploadTotal}. ` : "";
+  $("label-hint").textContent = `${position}Drag a tight box around the whole object`;
+  $("cancel-text").textContent = uploadTotal ? "Skip" : "Cancel";
+  $("stop-upload").hidden = !uploadTotal;
   draw();
 }
 
 async function savePhoto(chosen) {
   await api("POST", "/api/photos", { object: current, snapshot: shot.id, boxes: chosen });
-  setLabelling(false);
+  await nextUpload();
 }
 
 function draw() {
@@ -248,7 +281,20 @@ $("take").onclick = () => act(takePhoto);
 $("save").onclick = save;
 $("save-empty").onclick = saveEmpty;
 $("undo").onclick = () => { boxes.pop(); draw(); };
-$("cancel").onclick = () => setLabelling(false);
+const skip = () => { if (shot) act(nextUpload); };
+$("cancel").onclick = skip;
+$("stop-upload").onclick = () => setLabelling(false);
+$("upload").onclick = () => $("files").click();
+$("files").onchange = () => {
+  const files = [...$("files").files];
+  $("files").value = ""; // so the same files can be chosen again
+  if (!files.length) return;
+  act(async () => {
+    uploads = files;
+    uploadTotal = files.length;
+    await nextUpload();
+  });
+};
 
 document.onkeydown = (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -256,7 +302,7 @@ document.onkeydown = (event) => {
   if (!shot && event.key === " " && !$("take").disabled) act(takePhoto);
   else if (shot && event.key === "Enter") save();
   else if (shot && event.key.toLowerCase() === "n") saveEmpty();
-  else if (shot && event.key === "Escape") setLabelling(false);
+  else if (shot && event.key === "Escape") skip();
   else return;
   event.preventDefault(); // otherwise Space or Enter also presses the focused button
 };

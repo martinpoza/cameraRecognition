@@ -6,6 +6,7 @@ import uuid
 from urllib.parse import urlsplit
 
 import cv2
+import numpy as np
 from flask import Flask, Response, abort, jsonify, request, send_file
 
 from ..dataset import Dataset, check_name, list_objects
@@ -15,11 +16,21 @@ from .engine import Engine
 from .training import TrainingJob
 
 MIN_PHOTOS = 20  # same as camerarec.train, which is slow to import
+MAX_UPLOAD_MB = 40
+MAX_SIDE = 1280  # uploaded photos are shrunk to this; training uses less
 
 
 def create_app(engine: Engine, job: TrainingJob) -> Flask:
     app = Flask(__name__)
-    snapshot: dict = {}  # the frozen picture being labelled
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+    snapshot: dict = {}  # the picture being labelled
+
+    def hold(frame: np.ndarray):
+        """Keep a picture until its boxes are drawn and it is saved."""
+        key = uuid.uuid4().hex
+        snapshot.clear()
+        snapshot[key] = frame
+        return jsonify(id=key)
 
     @app.before_request
     def only_this_page():
@@ -32,6 +43,10 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
     @app.errorhandler(ValueError)
     def bad_request(error):
         return jsonify(error=str(error)), 400
+
+    @app.errorhandler(413)
+    def too_large(_):
+        return jsonify(error=f"The file is larger than {MAX_UPLOAD_MB} MB"), 413
 
     def body() -> dict:
         data = request.get_json()
@@ -96,9 +111,19 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
         frame = engine.latest_frame()
         if frame is None:
             raise ValueError("There is no camera picture to use")
-        snapshot.clear()
-        snapshot[uuid.uuid4().hex] = frame
-        return jsonify(id=next(iter(snapshot)))
+        return hold(frame)
+
+    @app.post("/api/upload")
+    def upload():
+        data = np.frombuffer(request.get_data(), np.uint8)
+        # This also turns phone photos the right way up.
+        image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+        if image is None:
+            raise ValueError("This is not a photo the app can read. Use JPG or PNG")
+        scale = MAX_SIDE / max(image.shape[:2])
+        if scale < 1:
+            image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        return hold(image)
 
     @app.get("/api/snapshot/<key>.jpg")
     def get_snapshot(key):
