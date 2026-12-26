@@ -8,9 +8,11 @@ web page follows it. The result goes to models/custom/<object>.onnx.
 """
 
 import argparse
+import ctypes
 import json
 import os
 import random
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -35,6 +37,13 @@ CACHE_SIDE = 480  # photos are shrunk to this before augmentation
 
 def report(**values) -> None:
     print(json.dumps(values), flush=True)
+
+
+def keep_awake() -> None:
+    """Stop Windows from sleeping when idle, until this process ends."""
+    if sys.platform == "win32":
+        continuous, system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(continuous | system_required)
 
 
 def split(photos: list[str]) -> tuple[list[str], list[str]]:
@@ -248,6 +257,7 @@ def main() -> None:
     parser.add_argument("name", help="object to train, e.g. pen")
     parser.add_argument("--epochs", type=int, default=40)
     args = parser.parse_args()
+    keep_awake()
     try:
         train(args.name, args.epochs)
     except (ValueError, FileNotFoundError) as error:

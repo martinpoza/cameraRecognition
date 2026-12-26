@@ -66,7 +66,10 @@ Training unlocks at 20 photos, but aim for about 150 with the object and 40 with
 
 Training runs on the CPU. As a guide, 190 photos take roughly 15 to 20 minutes on a
 laptop with an i7-10510U. Keep it plugged in: on battery, both training and live
-recognition can be about half as fast. About 20% of the photos are kept out of training, and the page
+recognition can be about half as fast. Training needs no camera: the page switches
+it off meanwhile. The app asks Windows not to sleep while training, but closing the lid or
+running on battery can still put it to sleep, which freezes training until it wakes up.
+ About 20% of the photos are kept out of training, and the page
 shows how many objects the model found in those.
 
 ### How training works

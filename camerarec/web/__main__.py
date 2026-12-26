@@ -19,10 +19,7 @@ def main() -> None:
 
     engine = Engine(args.source)
 
-    def resume() -> None:
-        engine.paused = False
-
-    job = TrainingJob(on_done=engine.reload, on_end=resume)
+    job = TrainingJob(on_done=engine.reload, on_end=engine.resume)
     app = create_app(engine, job)
     engine.start()
     url = f"http://localhost:{args.port}"

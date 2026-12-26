@@ -60,4 +60,6 @@ class FrameSource:
         self._ended = True
         if self._thread is not None:
             self._thread.join(timeout=2)
+            if self._thread.is_alive():
+                return  # stuck on an unplugged camera; releasing now could crash
         self.capture.release()

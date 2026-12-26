@@ -18,7 +18,7 @@ class Engine:
         self.error: str | None = None
         self.fps = 0.0
         self.enabled = set(available_detectors())
-        self.paused = False  # only shows the camera, to leave the CPU for training
+        self.paused = False  # camera off, so training needs no camera and gets the CPU
         self._changed = threading.Condition()
         self._reconnect = True
         self._stopping = False
@@ -41,6 +41,18 @@ class Engine:
         with self._changed:
             self.source = source
             self.error = None
+            self._reconnect = True
+            self._changed.notify_all()
+
+    def pause(self) -> None:
+        with self._changed:
+            self.paused = True
+            self.error = None
+            self._changed.notify_all()
+
+    def resume(self) -> None:
+        with self._changed:
+            self.paused = False
             self._reconnect = True
             self._changed.notify_all()
 
@@ -69,6 +81,17 @@ class Engine:
         tracker = IouTracker()
         previous = time.perf_counter()
         while not self._stopping:
+            if self.paused:
+                if camera is not None:
+                    camera.close()
+                    camera = None
+                with self._changed:
+                    self._frame, self.fps = None, 0.0
+                    self._jpeg = _encode(np.zeros((480, 640, 3), np.uint8))
+                    self._sequence += 1
+                    self._changed.notify_all()
+                    self._changed.wait_for(lambda: not self.paused or self._stopping)
+                continue
             if self._reconnect:
                 self._reconnect = False
                 if camera is not None:
@@ -80,7 +103,9 @@ class Engine:
                     self._fail(str(error))
             if camera is None:
                 with self._changed:
-                    self._changed.wait_for(lambda: self._reconnect or self._stopping)
+                    self._changed.wait_for(
+                        lambda: self._reconnect or self.paused or self._stopping
+                    )
                 continue
 
             frame = camera.read()
@@ -91,13 +116,12 @@ class Engine:
                     self._fail("The camera stopped sending pictures. Check its cable.")
                 continue
             view = frame.copy()
-            if not self.paused:
-                try:
-                    detections = self._detect(frame)
-                    draw_tracks(view, tracker.update(detections, time.perf_counter()))
-                except Exception as error:  # keep the camera alive and show why
-                    self.error = f"Recognition failed: {error}"
-                    self.enabled = set()
+            try:
+                detections = self._detect(frame)
+                draw_tracks(view, tracker.update(detections, time.perf_counter()))
+            except Exception as error:  # keep the camera alive and show why
+                self.error = f"Recognition failed: {error}"
+                self.enabled = set()
 
             now = time.perf_counter()
             instant = 1 / max(now - previous, 1e-6)

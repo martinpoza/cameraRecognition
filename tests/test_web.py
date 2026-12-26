@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from camerarec import dataset
+from camerarec.web import engine as engine_module
 from camerarec.web import server, training
 from camerarec.web.engine import Engine
 
@@ -112,3 +113,61 @@ def test_huge_upload_is_rejected(web, monkeypatch):
     response = web.post("/api/upload", data=b"x" * 11)
     assert response.status_code == 413
     assert "larger than" in response.json["error"]
+
+
+def test_camera_is_released_while_training_and_comes_back(monkeypatch):
+    opened, closed = [], []
+
+    class Camera:
+        def __init__(self, source):
+            opened.append(source)
+
+        def read(self):
+            time.sleep(0.005)
+            return np.zeros((10, 10, 3), np.uint8)
+
+        def close(self):
+            closed.append(True)
+
+    def wait(condition):
+        deadline = time.time() + 5
+        while not condition() and time.time() < deadline:
+            time.sleep(0.01)
+        assert condition()
+
+    monkeypatch.setattr(engine_module, "FrameSource", Camera)
+    engine = Engine("1")
+    engine.enabled = set()
+    engine.start()
+    wait(lambda: engine.latest_frame() is not None)
+    engine.pause()
+    wait(lambda: closed == [True] and engine.latest_frame() is None)
+    assert opened == ["1"]
+    engine.resume()
+    wait(lambda: opened == ["1", "1"] and engine.latest_frame() is not None)
+    engine.stop()
+    assert len(closed) == 2
+
+
+def test_missing_camera_does_not_block_pause_and_resume(monkeypatch):
+    attempts = []
+
+    def missing(source):
+        attempts.append(source)
+        raise RuntimeError("no camera")
+
+    monkeypatch.setattr(engine_module, "FrameSource", missing)
+    engine = Engine("1")
+    engine.start()
+    for expected in (1, 2):
+        deadline = time.time() + 5
+        while engine.error is None and time.time() < deadline:
+            time.sleep(0.01)
+        assert engine.error == "no camera" and len(attempts) == expected
+        engine.pause()
+        assert engine.error is None
+        time.sleep(0.05)
+        assert engine.error is None
+        engine.resume()
+    engine.stop()
+    assert not engine._thread.is_alive()

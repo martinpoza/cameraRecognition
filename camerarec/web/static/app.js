@@ -55,8 +55,9 @@ async function refresh() {
   }
   const { camera } = status;
   $("camera-error").hidden = !camera.error || Boolean(shot);
+  $("camera-off").hidden = !camera.paused || Boolean(shot);
   $("camera-error").textContent = camera.error || "";
-  $("fps").textContent = camera.error ? "" : `${camera.fps} FPS`;
+  $("fps").textContent = camera.error || camera.paused ? "" : `${camera.fps} FPS`;
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
   showDetectors();
   showObject();
@@ -103,7 +104,7 @@ function showObject() {
   $("with-bar").value = counts.with;
   $("without-bar").value = counts.without;
   $("upload").disabled = !current;
-  $("take").disabled = !current || Boolean(status.camera.error);
+  $("take").disabled = !current || Boolean(status.camera.error) || status.camera.paused;
 }
 
 function showTraining() {
@@ -129,7 +130,7 @@ function showTraining() {
   if (active) {
     if (job.state === "training") {
       const left = job.seconds_left < 60 ? "less than a minute" : `about ${Math.ceil(job.seconds_left / 60)} min`;
-      text = `Training ${job.object}: round ${job.epoch} of ${job.epochs}, ${left} left. Recognition is paused.`;
+      text = `Training ${job.object}: round ${job.epoch} of ${job.epochs}, ${left} left. Keep the laptop plugged in and open.`;
     } else {
       text = job.state === "testing" ? "Testing on photos it has not seen…" : "Preparing the photos…";
     }

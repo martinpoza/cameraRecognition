@@ -79,7 +79,7 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
                 }
             )
         return jsonify(
-            camera={"source": engine.source, "error": engine.error,
+            camera={"source": engine.source, "error": engine.error, "paused": engine.paused,
                     "fps": round(engine.fps, 1)},
             detectors=[
                 {"name": name, "on": name in engine.enabled}
@@ -179,7 +179,7 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
             )
         if job.active:
             raise ValueError("A training is already running")
-        engine.paused = True  # before starting: the job unpauses when it ends
+        engine.pause()  # before starting: the job resumes it when it ends
         job.start(name)
         return jsonify(ok=True)
 
