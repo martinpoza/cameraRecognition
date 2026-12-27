@@ -9,7 +9,7 @@ import numpy as np
 
 from ..actions import ActionReader
 from ..detectors import available_detectors, detect_all
-from ..gestures import GestureControl
+from ..gestures import GestureControl, press_volume_key
 from ..models import PROJECT_DIR
 from ..overlay import draw_tracks
 from ..source import FrameSource
@@ -26,8 +26,8 @@ class Engine:
         self.enabled = set(available_detectors())
         self.paused = False  # camera off, so training needs no camera and gets the CPU
         self.gesture_control = False  # off until asked for, as it acts on the computer
-        self.photo_message = ""
-        self._gestures = GestureControl(self._save_photo)
+        self.gesture_message = ""
+        self._gestures = GestureControl(self._save_photo, self._change_volume)
         self._changed = threading.Condition()
         self._reconnect = True
         self._stopping = False
@@ -158,15 +158,19 @@ class Engine:
                 self._loaded[name] = available[name]()
         return detect_all({name: self._loaded[name] for name in names}, frame)
 
+    def _change_volume(self, up: bool) -> None:
+        press_volume_key(up)
+        self.gesture_message = "Volume up" if up else "Volume down"
+
     def _save_photo(self) -> None:
         """Save the camera picture, without boxes, when a gesture asks for it."""
         name = f"{datetime.now():%Y%m%d-%H%M%S-%f}.jpg"
         try:
             CAPTURES_DIR.mkdir(exist_ok=True)
             (CAPTURES_DIR / name).write_bytes(_encode(self._raw))
-            self.photo_message = f"Saved {name}"
+            self.gesture_message = f"Saved {name}"
         except OSError as error:  # a full disk must not stop the video
-            self.photo_message = f"Could not save the photo: {error.strerror}"
+            self.gesture_message = f"Could not save the photo: {error.strerror}"
 
     def _fail(self, message: str) -> None:
         with self._changed:

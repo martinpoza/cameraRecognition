@@ -186,10 +186,10 @@ def test_gesture_photo_is_the_picture_without_drawings(web, monkeypatch, tmp_pat
     monkeypatch.setattr(engine_module, "CAPTURES_DIR", tmp_path / "captures")
     web.engine._raw = np.full((20, 30, 3), 90, np.uint8)
     web.engine._save_photo()
-    name = web.engine.photo_message.removeprefix("Saved ")
+    name = web.engine.gesture_message.removeprefix("Saved ")
     saved = cv2.imread(str(tmp_path / "captures" / name))
     assert saved.shape == (20, 30, 3)
     assert abs(int(saved.mean()) - 90) <= 2
     monkeypatch.setattr(engine_module, "CAPTURES_DIR", tmp_path / "missing" / "captures")
     web.engine._save_photo()
-    assert "Could not save" in web.engine.photo_message
+    assert "Could not save" in web.engine.gesture_message

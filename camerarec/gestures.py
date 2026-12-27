@@ -65,6 +65,7 @@ class GestureControl:
 
     HOLD = 0.8  # seconds before it acts
     REPEAT = 0.3  # seconds between volume steps while it is held
+    GRACE = 0.3  # a misread frame shorter than this does not restart the hold
 
     def __init__(
         self,
@@ -75,6 +76,7 @@ class GestureControl:
         self.change_volume = change_volume
         self._gesture: str | None = None
         self._next = 0.0
+        self._seen = 0.0  # when the held gesture was last recognised
 
     def update(self, tracks: list[Track], now: float) -> None:
         hands = [t for t in tracks if t.detection.label == "hand"]
@@ -82,9 +84,13 @@ class GestureControl:
         hand = max(hands, key=lambda t: t.detection.box[3] - t.detection.box[1], default=None)
         gesture = hand.detection.info.get("gesture") if hand else None
         if gesture != self._gesture:
-            self._gesture = gesture
-            self._next = now + self.HOLD
-        elif now >= self._next:
+            if self._gesture is None or now - self._seen > self.GRACE:
+                self._gesture = gesture
+                self._next = now + self.HOLD
+                self._seen = now
+            return
+        self._seen = now
+        if now >= self._next:
             if gesture in ("thumbs up", "thumbs down"):
                 self.change_volume(gesture == "thumbs up")
                 self._next = now + self.REPEAT

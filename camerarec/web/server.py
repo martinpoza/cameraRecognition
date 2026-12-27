@@ -85,7 +85,7 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
                 {"name": name, "on": name in engine.enabled, "built_in": name in BUILT_IN}
                 for name in available_detectors()
             ],
-            gesture_control=engine.gesture_control, photo_message=engine.photo_message,
+            gesture_control=engine.gesture_control, gesture_message=engine.gesture_message,
             objects=objects, training=job.status, training_active=job.active,
             min_photos=MIN_PHOTOS,
         )

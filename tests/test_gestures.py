@@ -65,3 +65,11 @@ def test_gesture_control_needs_holding_and_takes_one_photo():
     assert log[1:] and set(log[1:]) == {False} and len(log[1:]) <= 4
     show(control, "open hand", 10, 3)
     assert True not in log
+
+
+def test_one_misread_frame_does_not_restart_the_hold():
+    log = []
+    control = GestureControl(lambda: log.append("photo"), log.append)
+    for i in range(12):  # 1.1 seconds, misread every fourth frame
+        show(control, None if i % 4 == 3 else "victory", i / 10, 0)
+    assert log == ["photo"]

@@ -60,7 +60,9 @@ async function refresh() {
   $("fps").textContent = camera.error || camera.paused ? "" : `${camera.fps} FPS`;
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
   $("gesture-control").checked = status.gesture_control;
-  $("last-photo").textContent = status.photo_message;
+  $("gesture-status").textContent = status.gesture_control
+    ? status.gesture_message || "On. Hold the gesture for a second."
+    : "Off. Tick the box to use them.";
   showDetectors();
   showObject();
   showTraining();
