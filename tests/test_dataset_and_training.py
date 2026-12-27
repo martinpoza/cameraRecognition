@@ -23,6 +23,17 @@ def test_photo_round_trip(pens):
     assert pens.counts() == (0, 1)
 
 
+def test_photos_saved_at_the_same_instant_are_all_kept(pens, monkeypatch):
+    class Clock(dataset.datetime):
+        @classmethod
+        def now(cls):
+            return cls(2026, 12, 28)
+
+    monkeypatch.setattr(dataset, "datetime", Clock)
+    assert len({pens.add(np.zeros((9, 9, 3), np.uint8), []) for _ in range(3)}) == 3
+    assert pens.counts() == (0, 3)
+
+
 @pytest.mark.parametrize("name", ["../x", "a/b", "", "a b", ".."])
 def test_unsafe_names_are_rejected(name):
     with pytest.raises(ValueError):

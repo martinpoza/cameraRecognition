@@ -52,24 +52,35 @@ geometry on the detected points, so they need no training.
 
 ## Teach it a command
 
-A command is a hand pose that does something. Start the web page and choose **Command**:
+A command is a hand pose you hold, or a movement you make, that does something. Start the
+web page and choose **a command**:
 
 ```powershell
 .venv\Scripts\python -m camerarec.web --source 1
 ```
 
-1. Name the pose and choose what it does: volume, music, a keyboard shortcut, opening a
+1. Choose **Hold a pose**, name it and choose what it does: volume, music, a keyboard shortcut, opening a
    website or a Start menu program, or saving a photo in `captures/`.
 2. Press **Record my hand**. After a countdown, hold the pose for a few seconds and tilt
    your hand a little.
 3. Lower your hand, then hold the pose for almost a second to run the command.
 
 The built-in gestures can be given actions too. At first, thumbs up and down change the
-volume and victory saves a photo. Untick **Commands on** to only see the names.
+volume and victory saves a photo. Turn **Commands** off to only see the names.
+
+For a movement, such as a swipe, a circle or closing your hand, choose **Make a movement**
+and press **Record 5 times**. Start with your hand still, make the movement, and hold still
+again; the page says when to bring your hand back. After a movement runs, others are ignored
+for about a second, so that the way back does not count as the opposite swipe.
 
 No long training is needed: the 21 points of the hand are centred, scaled and compared with
 the 40 recorded examples (`camerarec/commands.py`). The page warns when two poses are too
 alike. Only those points are saved, in `data/commands.json`, never pictures.
+
+A movement is kept as 16 moments, each with the place of the hand and the shape of its
+fingers (`camerarec/movements.py`). They are compared with dynamic time warping, so it can
+be faster, slower, bigger or further away than when it was recorded. While a hand is in view,
+the other detectors only look at one of every four pictures, so that the hand is not missed.
 
 ## Teach it a new object
 
@@ -132,9 +143,10 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
 - [x] **v0.2** Local web page to label photos and train new objects
 - [x] **v0.3** Body pose with actions, and hand gestures that control the computer
 - [x] **v0.4** Record your own hand poses and choose what each one does
-- [ ] **v0.5** Zones, events, history and charts
-- [ ] **v0.6** Recognise enrolled people by face, with their consent
-- [ ] **v0.7** Recognise enrolled people by the way they walk (gait)
+- [x] **v0.5** Record hand movements as commands too
+- [ ] **v0.6** Zones, events, history and charts
+- [ ] **v0.7** Recognise enrolled people by face, with their consent
+- [ ] **v0.8** Recognise enrolled people by the way they walk (gait)
 
 ## Current limits
 
@@ -142,8 +154,8 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
   book, scissors...). For anything else,
   such as a pen, train your own.
 - Each trained object is a separate model, so every one you add lowers the speed a little.
-- Commands are still poses, not movements, and work with the hand and direction you
-  recorded. Volume, music and shortcuts only work on Windows.
+- Commands work with the hand and direction you recorded. Very fast movements blur the hand
+  and can be missed. Volume, music and shortcuts only work on Windows.
 - Faces are detected, not identified.
 - Tracking uses box overlap only, so ids can change after a long occlusion or
   very fast movement.

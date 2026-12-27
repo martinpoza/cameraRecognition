@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <div id="lamps" aria-hidden="true"><i></i><i></i></div>
   <header class="top">
     <h1>cameraRecognition</h1>
     <form id="camera-form">
@@ -52,6 +53,10 @@
       </div>
 
       <div id="command-panel" hidden>
+        <div class="kinds" role="group" aria-label="Kind of command">
+          <button data-kind="pose">Hold a pose</button>
+          <button data-kind="movement">Make a movement</button>
+        </div>
         <form id="new-command" class="recorder">
           <figure class="plate">
             <svg id="mirror" role="img" aria-label="Your hand, live"></svg>
@@ -59,9 +64,9 @@
             <progress id="record-bar" max="100" aria-label="Recording progress" hidden></progress>
           </figure>
           <div class="fields">
-            <label for="command-name">Name this pose</label>
+            <label for="command-name" id="name-label">Name this pose</label>
             <input id="command-name" placeholder="spider" maxlength="30" autocomplete="off">
-            <span class="label">When I hold it</span>
+            <span class="label" id="when-label">When I hold it</span>
             <div id="new-action"></div>
             <button id="record" class="primary">Record my hand</button>
             <button id="record-cancel" type="button" hidden>Stop recording</button>

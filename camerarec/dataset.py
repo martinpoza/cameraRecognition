@@ -6,7 +6,7 @@ data/<object>/labels/<name>.txt   one "0 x_center y_center width height" line pe
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import cv2
@@ -41,7 +41,10 @@ class Dataset:
             lines.append("0 " + " ".join(f"{v:.6f}" for v in values) + "\n")
         self.images.mkdir(parents=True, exist_ok=True)
         self.labels.mkdir(parents=True, exist_ok=True)
-        photo = f"{datetime.now():%Y%m%d-%H%M%S-%f}"
+        now = datetime.now()
+        # Two photos can be saved within one tick of the clock.
+        while self.image_path(photo := f"{now:%Y%m%d-%H%M%S-%f}").exists():
+            now += timedelta(microseconds=1)
         # imencode + write_bytes also works in folders with accents on Windows.
         ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
         if not ok:

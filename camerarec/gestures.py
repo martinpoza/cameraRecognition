@@ -20,6 +20,17 @@ def _angle(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
     return float(np.degrees(np.arccos(np.clip(cosine, -1, 1))))
 
 
+def normalize(points: np.ndarray) -> np.ndarray:
+    """Remove where the hand is and how big it looks. Its direction is kept."""
+    centered = points - points.mean(axis=0)
+    return centered / max(np.sqrt((centered**2).sum(axis=1).mean()), 1e-6)
+
+
+def distances(pose: np.ndarray, examples: np.ndarray) -> np.ndarray:
+    """0 is identical. On real hands the same pose is mostly below 0.2, others above 0.4."""
+    return np.sqrt(((examples - pose) ** 2).sum(axis=2).mean(axis=1))
+
+
 def name_gesture(points: np.ndarray) -> str | None:
     palm = np.linalg.norm(points[9] - points[0])
     if palm < 1e-6:
@@ -113,7 +124,7 @@ class GestureControl:
             return 0.0
         return min(1.0, max(0.0, 1 - (self._next - now) / self.HOLD))
 
-    def wait_for_release(self, gesture: str, now: float) -> None:
+    def wait_for_release(self, gesture: str | None, now: float) -> None:
         """Do nothing until this gesture, already being shown, is shown again."""
         self._gesture, self._seen, self._next = gesture, now, float("inf")
 

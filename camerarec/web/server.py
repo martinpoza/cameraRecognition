@@ -91,11 +91,7 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
             )
         recorder, book = engine.recorder, engine.commands
         return jsonify(
-            commands=[
-                {"name": name, "built_in": name not in book.poses,
-                 "action": book.action(name), "points": book.portrait(name).round(3).tolist()}
-                for name in [*sorted(book.poses), *(g for g in GESTURES if g not in book.poses)]
-            ],
+            commands=book.describe_all(),
             recording=recorder and {
                 "name": recorder.name, "state": recorder.state,
                 "percent": recorder.percent, "message": recorder.message,
@@ -156,7 +152,9 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
         name = check_command_name(str(data.get("name", "")))
         if name in GESTURES:
             raise ValueError(f"'{name}' is a built-in gesture. Choose another name")
-        engine.record(name, desktop.check_action(data.get("action")))
+        engine.record(
+            name, desktop.check_action(data.get("action")), movement=bool(data.get("movement"))
+        )
         return jsonify(ok=True)
 
     @app.delete("/api/recording")

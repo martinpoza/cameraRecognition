@@ -14,10 +14,11 @@ let uploads = [];     // chosen files still waiting to be labelled
 let uploadTotal = 0;
 let galleryKey = "";
 let mode = localStorage.getItem("mode") || "command"; // what is being taught: object or command
+let kind = localStorage.getItem("kind") || "pose";    // kind of command: pose or movement
 let commandsKey = "";
 let objectsKey = "";
 let editing = "";     // command whose action is being changed
-let shown = null;     // gesture in front of the camera right now
+let shown = null;     // gesture or movement in front of the camera right now
 
 async function api(method, path, data) {
   const isFile = data instanceof Blob;
@@ -290,6 +291,7 @@ async function label(id) {
   await image.decode();
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
+  canvas.style.width = `${Math.min(1, canvas.width / canvas.height / (4 / 3)) * 100}%`; // fit tall photos
   setLabelling(true);
   shot = { id, image };
   boxes = [];
@@ -308,7 +310,7 @@ async function savePhoto(chosen) {
 function draw() {
   pen.drawImage(shot.image, 0, 0);
   pen.lineWidth = Math.max(2, canvas.width / 320);
-  pen.strokeStyle = "#ffc850";
+  pen.strokeStyle = "#ff6a2b";
   for (const [x1, y1, x2, y2] of drag ? [...boxes, dragBox()] : boxes) {
     pen.strokeRect(x1 * canvas.width, y1 * canvas.height, (x2 - x1) * canvas.width, (y2 - y1) * canvas.height);
   }
@@ -423,9 +425,34 @@ function actionPicker(action, name, changed = () => {}) {
   return box;
 }
 
-function record(name, action) {
-  act(() => api("POST", "/api/recording", { name, action }));
+const KINDS = {
+  pose: {
+    name: "Name this pose", example: "spider", when: "When I hold it", record: "Record my hand",
+    help: "Hold one pose for a few seconds and tilt your hand a little. Only these points are saved, never pictures.",
+  },
+  movement: {
+    name: "Name this movement", example: "swipe left", when: "When I do it", record: "Record 5 times",
+    help: "Hold your hand still, make the movement, then hold still again. You do it 5 times. Only the points are saved, never pictures.",
+  },
+};
+function showKind() {
+  for (const button of document.querySelectorAll("[data-kind]")) {
+    button.setAttribute("aria-pressed", button.dataset.kind === kind);
+  }
+  $("name-label").textContent = KINDS[kind].name;
+  $("command-name").placeholder = KINDS[kind].example;
+  $("when-label").textContent = KINDS[kind].when;
+  $("record").textContent = KINDS[kind].record;
 }
+function setKind(value) {
+  kind = value;
+  localStorage.setItem("kind", kind);
+  showKind();
+}
+for (const button of document.querySelectorAll("[data-kind]")) {
+  button.onclick = () => { setKind(button.dataset.kind); if (status) showCommands(); };
+}
+showKind();
 
 const actionText = ({ kind, value }) =>
   kind === "none" ? "Does nothing"
@@ -461,12 +488,15 @@ function showCommands() {
   $("record").disabled = Boolean(status.camera.error) || status.camera.paused;
   $("record-text").textContent = recording && !active
     ? recording.message
-    : "Hold one pose for a few seconds and tilt your hand a little. Only these points are saved, never pictures.";
+    : KINDS[kind].help;
+  for (const button of document.querySelectorAll("[data-kind]")) button.disabled = active;
   const key = JSON.stringify(status.commands);
   if (key === commandsKey) return; // so menus are not rebuilt while being used
   commandsKey = key;
-  $("poses").replaceChildren(...status.commands.map(({ name, action, points }) => {
-    const button = tile(name, actionText(action), portrait(points), false, () => {
+  $("poses").replaceChildren(...status.commands.map((command) => {
+    const { name, action } = command;
+    const picture = command.path ? movementPortrait(command) : portrait(command.points);
+    const button = tile(name, actionText(action), picture, false, () => {
       openEditor(editing === name ? "" : name);
       if (editing) $("editor").scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
@@ -482,7 +512,11 @@ function showGesture() {
 }
 
 $("editor-close").onclick = () => openEditor("");
-$("again").onclick = () => record(editing, status.commands.find((c) => c.name === editing).action);
+$("again").onclick = () => {
+  const { name, action, path } = status.commands.find((c) => c.name === editing);
+  setKind(path ? "movement" : "pose");
+  act(() => api("POST", "/api/recording", { name, action, movement: Boolean(path) }));
+};
 $("delete-command").onclick = () => {
   const name = editing;
   if (confirm(`Delete the command "${name}"?`)) act(() => api("DELETE", "/api/commands", { name }));
@@ -491,35 +525,52 @@ $("delete-command").onclick = () => {
 // ---- What the camera sees right now ----
 
 let ghosts = 0;
-function showMirror(hand, recording) {
+function showMirror(hand, place, recording) {
   const mirror = $("mirror");
   const old = mirror.querySelector(".now");
   if (!recording && ghosts) { mirror.replaceChildren(); ghosts = 0; } else old?.remove();
   if (hand) {
-    if (recording && !recording.seconds && ghosts < 60) { // keep a trace of what is recorded
+    if (recording && !recording.movement && !recording.seconds && ghosts < 60) { // keep a trace of what is recorded
       mirror.append(drawHand(hand, "ghost"));
       ghosts += 1;
     }
-    mirror.append(drawHand(hand, "now"));
+    const now = drawHand(hand, "now");
+    if (kind === "movement") { // where it is matters too
+      now.setAttribute("transform", `translate(${(place[0] - 0.5) * 3} ${(place[1] - 0.5) * 3}) scale(.55)`);
+    }
+    mirror.append(now);
   }
   $("mirror-text").textContent = recording ? recording.message : hand ? shown || "" : "Raise your hand to the camera";
   $("record-bar").hidden = !recording;
   if (recording) $("record-bar").value = recording.percent;
 }
 
+// The light behind the page follows the hand; without a hand it goes home.
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let lampMoved = 0;
+function moveLamp(place) {
+  const now = performance.now();
+  if (still.matches || now - lampMoved < 300) return;
+  lampMoved = now;
+  $("lamps").firstElementChild.style.transform = place
+    ? `translate(${(place[0] - 0.5) * 90}vw, ${(place[1] - 0.5) * 90}vh)` : "";
+}
+
 // "A person showing victory and 2 cups"
 const DOING = { "hand raised": "with a hand raised", "hands up": "with both hands up" };
+const SIGNS = { "open hand": "an open hand", fist: "a fist", "thumbs up": "a thumbs up", "thumbs down": "a thumbs down" };
+const showing = (sign) => (sign === "pointing" ? "pointing" : `showing ${SIGNS[sign] || sign}`);
 function describe(seen) {
   const people = seen.filter((s) => s.label === "person");
   const signs = seen.filter((s) => s.label === "hand" && s.doing);
   let things = seen;
   if (people.length) things = things.filter((s) => s.label !== "face" && s.label !== "hand");
   if (people.length === 1 && signs.length) { // the hand is theirs, and says more than the pose
-    things = things.map((s) => (s === people[0] ? { label: "person", doing: `showing ${signs[0].doing}` } : s));
+    things = things.map((s) => (s === people[0] ? { label: "person", doing: showing(signs[0].doing) } : s));
   }
   const groups = new Map();
   for (const { label, doing } of things) {
-    const words = !doing ? label : label === "hand" ? `hand showing ${doing}` : `${label} ${DOING[doing] || doing}`;
+    const words = !doing ? label : label === "hand" ? `hand ${showing(doing)}` : `${label} ${DOING[doing] || doing}`;
     groups.set(words, (groups.get(words) || 0) + 1);
   }
   const parts = [...groups].sort(([a], [b]) => b.includes(" ") - a.includes(" ")).slice(0, 2).map(([words, n]) =>
@@ -539,26 +590,28 @@ function showSentence(text) {
 
 $("mirror").setAttribute("viewBox", "-2.2 -2.3 4.4 4.4");
 new EventSource("/live").onmessage = (event) => {
-  const { seen, hand, gesture = null, message, recording } = JSON.parse(event.data);
+  const { seen, hand, place, gesture, movement, message, recording } = JSON.parse(event.data);
+  const showingNow = movement || gesture || null;
   const off = !status || status.camera.error || status.camera.paused;
   showSentence(shot ? "Draw a box around it" : off ? "Camera off" : describe(seen));
-  if (gesture !== shown) { shown = gesture; showGesture(); }
-  showMirror(hand, recording);
+  if (showingNow !== shown) { shown = showingNow; showGesture(); }
+  showMirror(hand, place, recording);
+  moveLamp(place);
   $("message").hidden = !message || Boolean(shot);
   $("message").textContent = message || "";
   $("count").hidden = !recording?.seconds || Boolean(shot);
   $("count").textContent = recording?.seconds || "";
 };
 
-const newAction = actionPicker({ kind: "media", value: "play" }, "the new pose");
+const newAction = actionPicker({ kind: "media", value: "play" }, "the new command");
 $("new-action").append(newAction);
 $("new-command").onsubmit = (event) => {
   event.preventDefault();
   const name = $("command-name").value.trim().toLowerCase().replace(/\s+/g, " ");
-  if (!name) return toast("Give the pose a name first");
+  if (!name) return toast(`Give the ${kind} a name first`);
   if (status?.commands.some((c) => c.name === name && !c.built_in) && !confirm(`Record "${name}" again?`)) return;
   act(async () => {
-    await api("POST", "/api/recording", { name, action: newAction.read() });
+    await api("POST", "/api/recording", { name, action: newAction.read(), movement: kind === "movement" });
     $("command-name").value = "";
   });
 };
