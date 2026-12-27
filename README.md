@@ -15,7 +15,7 @@ python -m venv .venv
 .venv\Scripts\python -m camerarec
 ```
 
-The third command downloads the pre-trained models (about 35 MB).
+The third command downloads the pre-trained models (about 55 MB).
 In the window, press `S` to save a picture and `Q` to quit.
 
 | Option | Example |
@@ -23,7 +23,7 @@ In the window, press `S` to save a picture and `Q` to quit.
 | Another camera | `--source 1` |
 | Phone as an IP camera | `--source http://PHONE_ADDRESS:PORT/video` |
 | Video file | `--source clip.mp4` |
-| Only one detector | `--detect faces` |
+| Only some detectors | `--detect pose hands` |
 | Save the annotated video | `--output result.mp4` |
 
 ### Choosing the camera
@@ -39,6 +39,24 @@ often the built-in one, so a plugged-in webcam is usually camera 1:
   a browser tab) and try again.
 - **Wrong camera**: try another number. Numbers can change when a camera is unplugged
   or disabled; if the webcam is the only camera, it is `--source 0`.
+
+## Body pose and hand gestures
+
+- **pose** draws a skeleton on each person and says whether they are standing, sitting,
+  walking, waving or raising their hands. The legs must be visible for the first three.
+- **hands** draws the fingers and names the gesture: open hand, fist, pointing, victory,
+  thumbs up, thumbs down, rock or ok.
+
+On the web page, **Control with gestures** makes them act on the computer. It is off until
+you tick it, and a gesture has to be held for almost a second:
+
+| Gesture | Action |
+| --- | --- |
+| Thumbs up / thumbs down | Volume up / down (Windows) |
+| Victory | Save a photo in `captures/` |
+
+The rules are in `camerarec/actions.py` and `camerarec/gestures.py`. They are plain
+geometry on the detected points, so they need no training.
 
 ## Teach it a new object
 
@@ -83,8 +101,9 @@ the test runs on that exported file, exactly as the app uses it.
 ```
 source  ->  detectors  ->  tracker  ->  overlay
 webcam      objects        stable ids   boxes and info
-phone       faces
-video
+phone       faces          actions      skeletons
+video       pose, hands    gestures
+            your own
 ```
 
 Each stage only knows the shared types in `camerarec/types.py`. To add a detector,
@@ -95,10 +114,10 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
 
 - [x] **v0.1** Detect objects and faces, track them, show information
 - [x] **v0.2** Local web page to label photos and train new objects
-- [ ] **v0.3** Recognise enrolled people by face, with their consent
-- [ ] **v0.4** Body pose, and simple actions such as sitting, walking or waving
-- [ ] **v0.5** Recognise enrolled people by the way they walk (gait)
-- [ ] **v0.6** Event history and a web dashboard
+- [x] **v0.3** Body pose with actions, and hand gestures that control the computer
+- [ ] **v0.4** Zones, events, history and charts
+- [ ] **v0.5** Recognise enrolled people by face, with their consent
+- [ ] **v0.6** Recognise enrolled people by the way they walk (gait)
 
 ## Current limits
 
@@ -127,4 +146,6 @@ computer. The `captures/` and `data/` folders are ignored by Git.
 
 - [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0): object detection
 - [YuNet, from OpenCV Zoo](https://github.com/opencv/opencv_zoo) (MIT): face detection
+- [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) (Apache 2.0): body pose
+- [MediaPipe palm and hand models, from OpenCV Zoo](https://github.com/opencv/opencv_zoo) (Apache 2.0): hands
 - [SSDLite MobileNetV3, from torchvision](https://github.com/pytorch/vision) (BSD 3-Clause): starting point for training

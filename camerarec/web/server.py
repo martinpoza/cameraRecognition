@@ -82,9 +82,10 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
             camera={"source": engine.source, "error": engine.error, "paused": engine.paused,
                     "fps": round(engine.fps, 1)},
             detectors=[
-                {"name": name, "on": name in engine.enabled}
+                {"name": name, "on": name in engine.enabled, "built_in": name in BUILT_IN}
                 for name in available_detectors()
             ],
+            gesture_control=engine.gesture_control, photo_message=engine.photo_message,
             objects=objects, training=job.status, training_active=job.active,
             min_photos=MIN_PHOTOS,
         )
@@ -104,6 +105,13 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
         if name not in available_detectors():
             raise ValueError("Unknown detector")
         engine.enabled = engine.enabled | {name} if data.get("on") else engine.enabled - {name}
+        return jsonify(ok=True)
+
+    @app.post("/api/gestures")
+    def gestures():
+        engine.gesture_control = bool(body().get("on"))
+        if engine.gesture_control:
+            engine.enabled = engine.enabled | {"hands"}
         return jsonify(ok=True)
 
     @app.post("/api/snapshot")

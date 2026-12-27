@@ -40,6 +40,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 #train-text { margin: 8px 0; overflow-wrap: anywhere; }
 #train-text.bad { color: var(--bad); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-left: auto; }
+#gestures label { color: var(--text); margin-right: 6px; }
 .gallery { grid-column: 1 / -1; }
 #photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
   align-items: start; color: var(--dim); }

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import cv2
 
-from .detectors import available_detectors
+from .actions import ActionReader
+from .detectors import available_detectors, detect_all
 from .overlay import draw_status, draw_tracks
 from .source import FrameSource
 from .tracker import IouTracker
@@ -32,9 +33,10 @@ def parse_args() -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> None:
     available = available_detectors()
-    detectors = [available[name]() for name in args.detect]
+    detectors = {name: available[name]() for name in args.detect}
     source = FrameSource(args.source)
     tracker = IouTracker()
+    actions = ActionReader()
     writer = None
     frames = 0
     fps = 0.0
@@ -43,8 +45,8 @@ def run(args: argparse.Namespace) -> None:
         while (frame := source.read()) is not None:
             # Video files use their own clock, so ages are right at any speed.
             now = time.perf_counter() if source.is_live else frames / source.fps
-            detections = [d for detector in detectors for d in detector.detect(frame)]
-            tracks = tracker.update(detections, now)
+            tracks = tracker.update(detect_all(detectors, frame), now)
+            actions.update(tracks, now)
             draw_tracks(frame, tracks)
 
             current = time.perf_counter()

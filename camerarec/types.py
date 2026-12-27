@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, field
 
+import numpy as np
+
 Box = tuple[float, float, float, float]  # x1, y1, x2, y2 in pixels
 
 
@@ -14,6 +16,8 @@ class Detection:
     box: Box
     # Extra lines shown next to the box, e.g. {"name": "Ana"}.
     info: dict[str, str] = field(default_factory=dict)
+    # Body (17) or hand (21) points as rows of x, y. NaN when a point is not visible.
+    points: np.ndarray | None = None
 
 
 @dataclass

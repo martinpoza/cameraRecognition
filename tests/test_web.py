@@ -171,3 +171,25 @@ def test_missing_camera_does_not_block_pause_and_resume(monkeypatch):
         engine.resume()
     engine.stop()
     assert not engine._thread.is_alive()
+
+
+def test_gesture_control_is_off_until_asked_and_needs_hands(web):
+    web.engine.enabled = set()
+    assert web.get("/api/status").json["gesture_control"] is False
+    assert web.post("/api/gestures", json={"on": True}).status_code == 200
+    assert web.engine.gesture_control and web.engine.enabled == {"hands"}
+    web.post("/api/gestures", json={"on": False})
+    assert web.get("/api/status").json["gesture_control"] is False
+
+
+def test_gesture_photo_is_the_picture_without_drawings(web, monkeypatch, tmp_path):
+    monkeypatch.setattr(engine_module, "CAPTURES_DIR", tmp_path / "captures")
+    web.engine._raw = np.full((20, 30, 3), 90, np.uint8)
+    web.engine._save_photo()
+    name = web.engine.photo_message.removeprefix("Saved ")
+    saved = cv2.imread(str(tmp_path / "captures" / name))
+    assert saved.shape == (20, 30, 3)
+    assert abs(int(saved.mean()) - 90) <= 2
+    monkeypatch.setattr(engine_module, "CAPTURES_DIR", tmp_path / "missing" / "captures")
+    web.engine._save_photo()
+    assert "Could not save" in web.engine.photo_message

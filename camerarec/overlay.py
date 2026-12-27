@@ -13,6 +13,18 @@ PALETTE = (
 )
 
 
+BODY = (
+    (5, 7), (7, 9), (6, 8), (8, 10), (5, 6), (5, 11), (6, 12), (11, 12),
+    (11, 13), (13, 15), (12, 14), (14, 16), (0, 1), (0, 2), (1, 3), (2, 4),
+)
+HAND = (
+    (0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10),
+    (10, 11), (11, 12), (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17),
+    (17, 18), (18, 19), (19, 20),
+)
+BONES = {17: BODY, 21: HAND}
+
+
 def color_for(label: str) -> tuple[int, int, int]:
     return PALETTE[sum(label.encode()) % len(PALETTE)]
 
@@ -25,7 +37,10 @@ def draw_tracks(frame: np.ndarray, tracks: list[Track]) -> None:
             f"{detection.confidence:.0%}  {track.age:.0f}s",
             *(f"{key}: {value}" for key, value in detection.info.items()),
         ]
-        _draw_box(frame, detection.box, lines, color_for(detection.label))
+        color = color_for(detection.label)
+        if detection.points is not None:
+            _draw_points(frame, detection.points, color)
+        _draw_box(frame, detection.box, lines, color)
 
 
 def draw_status(frame: np.ndarray, text: str) -> None:
@@ -33,6 +48,17 @@ def draw_status(frame: np.ndarray, text: str) -> None:
     width = cv2.getTextSize(text, FONT, 0.5, 1)[0][0]
     cv2.rectangle(frame, (0, height - 26), (width + 20, height), (20, 20, 20), cv2.FILLED)
     cv2.putText(frame, text, (10, height - 9), FONT, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+
+
+def _draw_points(frame: np.ndarray, points: np.ndarray, color) -> None:
+    visible = ~np.isnan(points[:, 0])
+    pixels = np.nan_to_num(points).astype(int).tolist()
+    for a, b in BONES[len(points)]:
+        if visible[a] and visible[b]:
+            cv2.line(frame, pixels[a], pixels[b], color, 2, cv2.LINE_AA)
+    for point, seen in zip(pixels, visible):
+        if seen:
+            cv2.circle(frame, point, 3, (255, 255, 255), cv2.FILLED, cv2.LINE_AA)
 
 
 def _draw_box(frame, box, lines, color) -> None:

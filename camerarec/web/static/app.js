@@ -59,6 +59,8 @@ async function refresh() {
   $("camera-error").textContent = camera.error || "";
   $("fps").textContent = camera.error || camera.paused ? "" : `${camera.fps} FPS`;
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
+  $("gesture-control").checked = status.gesture_control;
+  $("last-photo").textContent = status.photo_message;
   showDetectors();
   showObject();
   showTraining();
@@ -192,7 +194,7 @@ async function showGallery() {
 function setLabelling(on) {
   $("live").hidden = on;
   canvas.hidden = !on;
-  $("live-tools").hidden = on;
+  $("live-tools").hidden = $("gestures").hidden = on;
   $("label-tools").hidden = !on;
   if (!on) { shot = null; boxes = []; drag = null; uploads = []; }
 }
@@ -324,7 +326,7 @@ $("new-object").onsubmit = (event) => {
   event.preventDefault();
   const name = $("new-name").value.trim().toLowerCase().replace(/\s+/g, "-");
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) return toast("Use only letters, numbers, - and _ in the name");
-  if (["objects", "faces"].includes(name)) return toast("That name is already used by a built-in detector");
+  if (status?.detectors.some((d) => d.built_in && d.name === name)) return toast("That name is already used by a built-in detector");
   added.push(name);
   choose(name);
   $("new-name").value = "";
@@ -335,6 +337,10 @@ $("camera-form").onsubmit = (event) => {
   event.preventDefault();
   $("source").blur();
   act(() => api("POST", "/api/camera", { source: $("source").value }));
+};
+$("gesture-control").onchange = (event) => {
+  const on = event.target.checked;
+  act(() => api("POST", "/api/gestures", { on }));
 };
 $("train").onclick = () => act(() => api("POST", "/api/train", { object: current }));
 $("train-cancel").onclick = () => {

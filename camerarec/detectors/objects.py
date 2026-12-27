@@ -2,9 +2,9 @@
 
 import cv2
 import numpy as np
-import onnxruntime as ort
 
 from ..models import YOLOX_TINY, require
+from ..runtime import load_session
 from ..types import Detection
 
 COCO_LABELS = (
@@ -26,13 +26,12 @@ class ObjectDetector:
     def __init__(self, min_confidence: float = 0.45, nms_threshold: float = 0.45):
         self.min_confidence = min_confidence
         self.nms_threshold = nms_threshold
-        self.session = ort.InferenceSession(
-            str(require(YOLOX_TINY)), providers=["CPUExecutionProvider"]
-        )
+        self.session = load_session(require(YOLOX_TINY))
         model_input = self.session.get_inputs()[0]
         self.input_name = model_input.name
         self.size = model_input.shape[2]
         self.grid, self.strides = self._build_grid()
+        self._last: tuple[np.ndarray, list[Detection]] | None = None
 
     def _build_grid(self) -> tuple[np.ndarray, np.ndarray]:
         """The model predicts offsets from grid cells; this lists those cells."""
@@ -45,6 +44,12 @@ class ObjectDetector:
         return np.concatenate(grids), np.concatenate(strides)
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
+        """Asking again about the same frame costs nothing."""
+        if self._last is None or self._last[0] is not frame:
+            self._last = (frame, self._detect(frame))
+        return list(self._last[1])
+
+    def _detect(self, frame: np.ndarray) -> list[Detection]:
         height, width = frame.shape[:2]
         scale = min(self.size / height, self.size / width)
         resized = cv2.resize(frame, (round(width * scale), round(height * scale)))

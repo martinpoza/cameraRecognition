@@ -2,14 +2,20 @@
 
 import threading
 import time
+from datetime import datetime
 
 import cv2
 import numpy as np
 
-from ..detectors import available_detectors
+from ..actions import ActionReader
+from ..detectors import available_detectors, detect_all
+from ..gestures import GestureControl
+from ..models import PROJECT_DIR
 from ..overlay import draw_tracks
 from ..source import FrameSource
 from ..tracker import IouTracker
+
+CAPTURES_DIR = PROJECT_DIR / "captures"
 
 
 class Engine:
@@ -19,12 +25,16 @@ class Engine:
         self.fps = 0.0
         self.enabled = set(available_detectors())
         self.paused = False  # camera off, so training needs no camera and gets the CPU
+        self.gesture_control = False  # off until asked for, as it acts on the computer
+        self.photo_message = ""
+        self._gestures = GestureControl(self._save_photo)
         self._changed = threading.Condition()
         self._reconnect = True
         self._stopping = False
         self._frame: np.ndarray | None = None
         self._jpeg = _encode(np.zeros((480, 640, 3), np.uint8))
         self._sequence = 0
+        self._raw: np.ndarray | None = None  # the frame being looked at
         self._loaded = {}
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -78,7 +88,7 @@ class Engine:
 
     def _run(self) -> None:
         camera = None
-        tracker = IouTracker()
+        tracker, actions = IouTracker(), ActionReader()
         previous = time.perf_counter()
         while not self._stopping:
             if self.paused:
@@ -96,7 +106,7 @@ class Engine:
                 self._reconnect = False
                 if camera is not None:
                     camera.close()
-                camera, tracker = None, IouTracker()
+                camera, tracker, actions = None, IouTracker(), ActionReader()
                 try:
                     camera = FrameSource(self.source)
                 except RuntimeError as error:
@@ -117,8 +127,13 @@ class Engine:
                 continue
             view = frame.copy()
             try:
-                detections = self._detect(frame)
-                draw_tracks(view, tracker.update(detections, time.perf_counter()))
+                now = time.perf_counter()
+                self._raw = frame
+                tracks = tracker.update(self._detect(frame), now)
+                actions.update(tracks, now)
+                draw_tracks(view, tracks)
+                if self.gesture_control:
+                    self._gestures.update(tracks, now)
             except Exception as error:  # keep the camera alive and show why
                 self.error = f"Recognition failed: {error}"
                 self.enabled = set()
@@ -137,12 +152,21 @@ class Engine:
 
     def _detect(self, frame: np.ndarray) -> list:
         available = available_detectors()
-        detections = []
-        for name in sorted(self.enabled & available.keys()):
+        names = sorted(self.enabled & available.keys())
+        for name in names:
             if name not in self._loaded:
                 self._loaded[name] = available[name]()
-            detections += self._loaded[name].detect(frame)
-        return detections
+        return detect_all({name: self._loaded[name] for name in names}, frame)
+
+    def _save_photo(self) -> None:
+        """Save the camera picture, without boxes, when a gesture asks for it."""
+        name = f"{datetime.now():%Y%m%d-%H%M%S-%f}.jpg"
+        try:
+            CAPTURES_DIR.mkdir(exist_ok=True)
+            (CAPTURES_DIR / name).write_bytes(_encode(self._raw))
+            self.photo_message = f"Saved {name}"
+        except OSError as error:  # a full disk must not stop the video
+            self.photo_message = f"Could not save the photo: {error.strerror}"
 
     def _fail(self, message: str) -> None:
         with self._changed:

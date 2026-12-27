@@ -32,6 +32,11 @@
         <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
         <div id="detectors" class="chips" aria-label="What to recognise"></div>
       </div>
+      <p id="gestures" class="hint">
+        <label><input id="gesture-control" type="checkbox"> Control with gestures</label>
+        Hold a thumb up or down to change the volume, or a V sign to save a photo in <code>captures</code>.
+        <strong id="last-photo"></strong>
+      </p>
       <div id="label-tools" class="tools" hidden>
         <button id="save" class="primary" disabled>Save <kbd>Enter</kbd></button>
         <button id="save-empty">No object here <kbd>N</kbd></button>

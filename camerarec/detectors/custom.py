@@ -4,8 +4,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import onnxruntime as ort
 
+from ..runtime import load_session
 from ..types import Detection
 
 INPUT_SIZE = 320
@@ -23,9 +23,7 @@ class CustomDetector:
         self.label = path.stem
         self.min_confidence = min_confidence
         # Read the bytes ourselves so the file can be replaced after retraining.
-        self.session = ort.InferenceSession(
-            path.read_bytes(), providers=["CPUExecutionProvider"]
-        )
+        self.session = load_session(path.read_bytes())
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
         height, width = frame.shape[:2]
