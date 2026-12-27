@@ -11,7 +11,7 @@ from ..actions import ActionReader
 from ..detectors import available_detectors, detect_all
 from ..gestures import GestureControl, press_volume_key
 from ..models import PROJECT_DIR
-from ..overlay import draw_tracks
+from ..overlay import draw_status, draw_tracks
 from ..source import FrameSource
 from ..tracker import IouTracker
 
@@ -25,8 +25,9 @@ class Engine:
         self.fps = 0.0
         self.enabled = set(available_detectors())
         self.paused = False  # camera off, so training needs no camera and gets the CPU
-        self.gesture_control = False  # off until asked for, as it acts on the computer
+        self.gesture_control = True  # let hand gestures act on the computer
         self.gesture_message = ""
+        self._message_until = 0.0  # when to stop showing it on the video
         self._gestures = GestureControl(self._save_photo, self._change_volume)
         self._changed = threading.Condition()
         self._reconnect = True
@@ -134,6 +135,8 @@ class Engine:
                 draw_tracks(view, tracks)
                 if self.gesture_control:
                     self._gestures.update(tracks, now)
+                if now < self._message_until:
+                    draw_status(view, self.gesture_message)
             except Exception as error:  # keep the camera alive and show why
                 self.error = f"Recognition failed: {error}"
                 self.enabled = set()
@@ -160,7 +163,11 @@ class Engine:
 
     def _change_volume(self, up: bool) -> None:
         press_volume_key(up)
-        self.gesture_message = "Volume up" if up else "Volume down"
+        self._tell("Volume up" if up else "Volume down")
+
+    def _tell(self, message: str) -> None:
+        self.gesture_message = message
+        self._message_until = time.perf_counter() + 2
 
     def _save_photo(self) -> None:
         """Save the camera picture, without boxes, when a gesture asks for it."""
@@ -168,9 +175,9 @@ class Engine:
         try:
             CAPTURES_DIR.mkdir(exist_ok=True)
             (CAPTURES_DIR / name).write_bytes(_encode(self._raw))
-            self.gesture_message = f"Saved {name}"
+            self._tell(f"Saved {name}")
         except OSError as error:  # a full disk must not stop the video
-            self.gesture_message = f"Could not save the photo: {error.strerror}"
+            self._tell(f"Could not save the photo: {error.strerror}")
 
     def _fail(self, message: str) -> None:
         with self._changed:

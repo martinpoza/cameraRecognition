@@ -173,9 +173,9 @@ def test_missing_camera_does_not_block_pause_and_resume(monkeypatch):
     assert not engine._thread.is_alive()
 
 
-def test_gesture_control_is_off_until_asked_and_needs_hands(web):
+def test_gesture_control_can_be_turned_off_and_needs_hands(web):
+    assert web.get("/api/status").json["gesture_control"] is True
     web.engine.enabled = set()
-    assert web.get("/api/status").json["gesture_control"] is False
     assert web.post("/api/gestures", json={"on": True}).status_code == 200
     assert web.engine.gesture_control and web.engine.enabled == {"hands"}
     web.post("/api/gestures", json={"on": False})

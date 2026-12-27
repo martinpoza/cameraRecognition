@@ -47,8 +47,8 @@ often the built-in one, so a plugged-in webcam is usually camera 1:
 - **hands** draws the fingers and names the gesture: open hand, fist, pointing, victory,
   thumbs up, thumbs down, rock or ok.
 
-On the web page, **Control with gestures** makes them act on the computer. It is off until
-you tick it, and a gesture has to be held for almost a second:
+On the web page, **Control with gestures** makes them act on the computer. Untick it to only
+see their names. A gesture has to be held for almost a second:
 
 | Gesture | Action |
 | --- | --- |

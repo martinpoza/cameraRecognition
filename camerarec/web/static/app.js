@@ -60,9 +60,12 @@ async function refresh() {
   $("fps").textContent = camera.error || camera.paused ? "" : `${camera.fps} FPS`;
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
   $("gesture-control").checked = status.gesture_control;
-  $("gesture-status").textContent = status.gesture_control
-    ? status.gesture_message || "On. Hold the gesture for a second."
-    : "Off. Tick the box to use them.";
+  const handsOn = status.detectors.some((d) => d.name === "hands" && d.on);
+  $("gesture-status").textContent = !status.gesture_control
+    ? "Off. Tick the box to use them."
+    : !handsOn
+      ? "Tick hands to use them."
+      : status.gesture_message || "On. Hold the gesture for a second.";
   showDetectors();
   showObject();
   showTraining();
