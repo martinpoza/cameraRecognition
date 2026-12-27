@@ -13,6 +13,8 @@ let busy = false;
 let uploads = [];     // chosen files still waiting to be labelled
 let uploadTotal = 0;
 let galleryKey = "";
+let mode = localStorage.getItem("mode") || "object"; // what is being taught: object or command
+let commandsKey = "";
 
 async function api(method, path, data) {
   const isFile = data instanceof Blob;
@@ -61,15 +63,21 @@ async function refresh() {
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
   $("gesture-control").checked = status.gesture_control;
   const handsOn = status.detectors.some((d) => d.name === "hands" && d.on);
-  $("gesture-status").textContent = !status.gesture_control
-    ? "Off. Tick the box to use them."
-    : !handsOn
-      ? "Tick hands to use them."
-      : status.gesture_message || "On. Hold the gesture for a second.";
+  $("gesture-status").textContent = !status.gesture_control ? "" : handsOn ? status.gesture_message : "Tick hands to use them.";
+  showMode();
   showDetectors();
   showObject();
   showTraining();
+  showCommands();
   await showGallery();
+}
+
+function showMode() {
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === mode);
+  }
+  $("object-panel").hidden = mode !== "object";
+  $("command-panel").hidden = mode !== "command";
 }
 
 function showDetectors() {
@@ -103,7 +111,7 @@ function showObject() {
     select.dataset.names = names.join();
     select.replaceChildren(...names.map((n) => new Option(n, n)));
   }
-  select.hidden = !names.length;
+  $("object-work").hidden = !names.length;
   select.value = current;
   const counts = info();
   $("with-count").textContent = `${counts.with} of 150`;
@@ -120,6 +128,7 @@ function showTraining() {
   const counts = info();
   const missing = status.min_photos - counts.with;
   $("train").hidden = active;
+  $("remove-object").disabled = active;
   $("train").disabled = !current || missing > 0;
   $("train").textContent = !current ? "Train" : counts.model ? `Train ${current} again` : `Train ${current}`;
   $("train-cancel").hidden = !active;
@@ -144,7 +153,7 @@ function showTraining() {
   } else if (failed) {
     text = `Training failed: ${job.error}`;
   } else if (!current) {
-    text = "Add an object to start.";
+    text = "Name the thing you want it to recognise.";
   } else if (missing > 0) {
     text = `Take ${missing} more photos with the ${current} to unlock this. 150 gives much better results.`;
   } else if (counts.model) {
@@ -159,6 +168,7 @@ function showTraining() {
 }
 
 async function showGallery() {
+  if (mode !== "object" || !$("gallery").open) return; // load photos only when asked for
   const counts = info();
   const key = `${current}/${counts.with}/${counts.without}`;
   if (key === galleryKey) return;
@@ -199,7 +209,7 @@ async function showGallery() {
 function setLabelling(on) {
   $("live").hidden = on;
   canvas.hidden = !on;
-  $("live-tools").hidden = $("gestures").hidden = on;
+  $("live-tools").hidden = on;
   $("label-tools").hidden = !on;
   if (!on) { shot = null; boxes = []; drag = null; uploads = []; }
 }
@@ -311,7 +321,8 @@ $("files").onchange = () => {
 document.onkeydown = (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.matches("input:not([type=checkbox]), select")) return;
-  if (!shot && event.key === " " && !$("take").disabled) act(takePhoto);
+  if (event.target.matches("summary")) return;
+  if (!shot && event.key === " " && mode === "object" && !$("take").disabled) act(takePhoto);
   else if (shot && event.key === "Enter") save();
   else if (shot && event.key.toLowerCase() === "n") saveEmpty();
   else if (shot && event.key === "Escape") skip();
@@ -319,7 +330,145 @@ document.onkeydown = (event) => {
   event.preventDefault(); // otherwise Space or Enter also presses the focused button
 };
 
+// ---- Commands ----
+
+const ACTIONS = [
+  ["none:", "Nothing, only show its name"],
+  ["volume:up", "Volume up"], ["volume:down", "Volume down"], ["volume:mute", "Mute"],
+  ["media:play", "Play or pause"], ["media:next", "Next song"], ["media:previous", "Previous song"],
+  ["photo:", "Save a photo in captures"],
+  ["keys:", "Press a keyboard shortcut…"],
+  ["open:", "Open a website or program…"],
+];
+
+// A menu of actions, plus a text box for the ones that need more detail.
+// `changed` is called when the action is complete, or null while it is not.
+function actionPicker(action, name, changed = () => {}) {
+  const box = document.createElement("div");
+  box.className = "action";
+  const menu = document.createElement("select");
+  menu.setAttribute("aria-label", `What ${name} does`);
+  menu.append(...ACTIONS.map(([value, text]) => new Option(text, value)));
+  const detail = document.createElement("input");
+  detail.autocomplete = "off";
+  const typed = () => ["keys:", "open:"].includes(menu.value);
+  const arrange = () => {
+    const keys = menu.value === "keys:";
+    detail.hidden = !typed();
+    detail.placeholder = keys ? "e.g. ctrl+shift+s" : "https://… or a program's name";
+    detail.setAttribute("aria-label", keys ? "Shortcut" : "Website or program");
+    if (keys) detail.removeAttribute("list");
+    else detail.setAttribute("list", "programs");
+  };
+  box.read = () => {
+    const [kind, value] = menu.value.split(":");
+    return { kind, value: typed() ? detail.value.trim() : value };
+  };
+  menu.value = `${action.kind}:${["keys", "open"].includes(action.kind) ? "" : action.value}`;
+  if (typed()) detail.value = action.value;
+  arrange();
+  menu.onchange = () => {
+    detail.value = "";
+    arrange();
+    if (typed()) detail.focus();
+    else changed(box.read());
+  };
+  detail.onchange = () => { if (detail.value.trim()) changed(box.read()); };
+  box.append(menu, detail);
+  return box;
+}
+
+function record(name, action) {
+  act(() => api("POST", "/api/recording", { name, action }));
+}
+
+function commandRow({ name, built_in, action }) {
+  const row = document.createElement("div");
+  row.className = "command";
+  const head = document.createElement("header");
+  const title = document.createElement("strong");
+  title.textContent = name;
+  head.append(title);
+  const picker = actionPicker(action, name, (chosen) => act(async () => {
+    try {
+      await api("POST", "/api/commands", { name, action: chosen });
+    } catch (error) {
+      commandsKey = ""; // show what is really saved
+      throw error;
+    }
+  }));
+  if (!built_in) {
+    const buttons = document.createElement("div");
+    const again = document.createElement("button");
+    again.textContent = "Record again";
+    again.onclick = () => record(name, action);
+    const remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.onclick = () => {
+      if (confirm(`Delete the command "${name}"?`)) act(() => api("DELETE", "/api/commands", { name }));
+    };
+    buttons.append(again, remove);
+    head.append(buttons);
+  }
+  row.append(head, picker);
+  return row;
+}
+
+function showCommands() {
+  const recording = status.recording;
+  const active = Boolean(recording) && ["countdown", "recording"].includes(recording.state);
+  $("recording").hidden = !active;
+  $("record").disabled = active || Boolean(status.camera.error) || status.camera.paused;
+  if (active) $("record-bar").value = recording.percent;
+  $("record-text").textContent = recording
+    ? recording.message
+    : "Hold one pose for a few seconds and tilt your hand a little. Only the points of your hand are saved, not pictures.";
+  const key = JSON.stringify(status.commands);
+  if (key === commandsKey) return; // so menus are not rebuilt while being used
+  commandsKey = key;
+  const mine = status.commands.filter((c) => !c.built_in);
+  if (mine.length) $("my-commands").replaceChildren(...mine.map(commandRow));
+  else $("my-commands").textContent = "None yet.";
+  $("built-in-commands").replaceChildren(...status.commands.filter((c) => c.built_in).map(commandRow));
+}
+
+const newAction = actionPicker({ kind: "media", value: "play" }, "the new pose");
+$("new-action").append(newAction);
+$("new-command").onsubmit = (event) => {
+  event.preventDefault();
+  const name = $("command-name").value.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!name) return toast("Give the pose a name first");
+  if (status?.commands.some((c) => c.name === name && !c.built_in) && !confirm(`Record "${name}" again?`)) return;
+  act(async () => {
+    await api("POST", "/api/recording", { name, action: newAction.read() });
+    $("command-name").value = "";
+  });
+};
+$("record-cancel").onclick = () => act(() => api("DELETE", "/api/recording"));
+api("GET", "/api/programs")
+  .then((names) => $("programs").replaceChildren(...names.map((n) => new Option(n))))
+  .catch(() => {}); // only suggestions
+
 // ---- Other controls ----
+
+for (const button of document.querySelectorAll("[data-mode]")) {
+  button.onclick = () => {
+    mode = button.dataset.mode;
+    localStorage.setItem("mode", mode);
+    if (shot) setLabelling(false);
+    refresh();
+  };
+}
+$("gallery").ontoggle = () => refresh();
+$("remove-object").onclick = () => {
+  const name = current;
+  if (!confirm(`Remove "${name}" from the app? Its photos and training are moved to a "_removed" folder, not deleted.`)) return;
+  act(async () => {
+    if (status.objects.some((o) => o.name === name)) await api("DELETE", `/api/objects/${name}`);
+    added = added.filter((n) => n !== name);
+    galleryKey = "";
+  });
+};
 
 function choose(name) {
   current = name;

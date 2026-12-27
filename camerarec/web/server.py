@@ -9,8 +9,11 @@ import cv2
 import numpy as np
 from flask import Flask, Response, abort, jsonify, request, send_file
 
-from ..dataset import Dataset, check_name, list_objects
+from .. import desktop
+from ..commands import check_command_name
+from ..dataset import Dataset, check_name, list_objects, remove_object
 from ..detectors import BUILT_IN, available_detectors
+from ..gestures import GESTURES
 from ..models import CUSTOM_DIR
 from .engine import Engine
 from .training import TrainingJob
@@ -78,7 +81,16 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
                     "model": json.loads(results.read_text()) if results.exists() else None,
                 }
             )
+        recorder, book = engine.recorder, engine.commands
         return jsonify(
+            commands=[
+                {"name": name, "built_in": name not in book.poses, "action": book.action(name)}
+                for name in [*sorted(book.poses), *(g for g in GESTURES if g not in book.poses)]
+            ],
+            recording=recorder and {
+                "name": recorder.name, "state": recorder.state,
+                "percent": recorder.percent, "message": recorder.message,
+            },
             camera={"source": engine.source, "error": engine.error, "paused": engine.paused,
                     "fps": round(engine.fps, 1)},
             detectors=[
@@ -112,6 +124,44 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
         engine.gesture_control = bool(body().get("on"))
         if engine.gesture_control:
             engine.enabled = engine.enabled | {"hands"}
+        return jsonify(ok=True)
+
+    @app.get("/api/programs")
+    def programs():
+        return jsonify(list(desktop.list_programs()))
+
+    @app.post("/api/commands")
+    def change_command():
+        data = body()
+        engine.commands.set_action(data.get("name"), desktop.check_action(data.get("action")))
+        return jsonify(ok=True)
+
+    @app.delete("/api/commands")
+    def delete_command():
+        engine.commands.delete(body().get("name"))
+        return jsonify(ok=True)
+
+    @app.post("/api/recording")
+    def start_recording():
+        data = body()
+        name = check_command_name(str(data.get("name", "")))
+        if name in GESTURES:
+            raise ValueError(f"'{name}' is a built-in gesture. Choose another name")
+        engine.record(name, desktop.check_action(data.get("action")))
+        return jsonify(ok=True)
+
+    @app.delete("/api/recording")
+    def cancel_recording():
+        if engine.recorder:
+            engine.recorder.cancel()
+        return jsonify(ok=True)
+
+    @app.delete("/api/objects/<name>")
+    def delete_object(name):
+        if job.active:
+            raise ValueError("Wait for the training to finish first")
+        engine.enabled = engine.enabled - {name}
+        remove_object(name, CUSTOM_DIR)
         return jsonify(ok=True)
 
     @app.post("/api/snapshot")

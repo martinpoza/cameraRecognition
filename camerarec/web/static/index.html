@@ -27,16 +27,10 @@
         <p id="camera-error" role="alert" hidden></p>
       </div>
       <div id="live-tools" class="tools">
-        <button id="take" class="primary">Take photo <kbd>Space</kbd></button>
-        <button id="upload">Upload photos</button>
-        <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
-        <div id="detectors" class="chips" aria-label="What to recognise"></div>
+        <div id="detectors" class="chips" role="group" aria-label="Show on the camera"></div>
+        <label class="switch"><input id="gesture-control" type="checkbox"> Commands on</label>
+        <span id="gesture-status" class="hint" aria-live="polite"></span>
       </div>
-      <p id="gestures" class="hint">
-        <label><input id="gesture-control" type="checkbox"> Control with gestures</label>
-        Hold a thumb up or down to change the volume, or a V sign to save a photo in <code>captures</code>.
-        <strong id="gesture-status"></strong>
-      </p>
       <div id="label-tools" class="tools" hidden>
         <button id="save" class="primary" disabled>Save <kbd>Enter</kbd></button>
         <button id="save-empty">No object here <kbd>N</kbd></button>
@@ -48,36 +42,68 @@
     </section>
 
     <aside>
-      <section>
-        <h2>1. Object</h2>
-        <select id="object" aria-label="Object"></select>
+      <h2 id="teach">What do you want to teach it?</h2>
+      <div class="modes" role="group" aria-labelledby="teach">
+        <button data-mode="object"><strong>Object</strong>Recognise a thing</button>
+        <button data-mode="command"><strong>Command</strong>A hand pose that does something</button>
+      </div>
+
+      <div id="object-panel" hidden>
         <form id="new-object">
-          <input id="new-name" placeholder="New object, e.g. pen" aria-label="New object name"
+          <input id="new-name" placeholder="Name, e.g. pen" aria-label="New object name"
                  maxlength="40" autocomplete="off">
-          <button>Add</button>
+          <button>Add object</button>
         </form>
-      </section>
-      <section>
-        <h2>2. Photos</h2>
-        <label>With it <span id="with-count"></span><progress id="with-bar" max="150"></progress></label>
-        <label>Without it <span id="without-count"></span><progress id="without-bar" max="40"></progress></label>
-        <p class="hint">Change the angle, distance, light and background between photos.</p>
-      </section>
-      <section>
-        <h2>3. Train</h2>
-        <button id="train" class="primary wide" disabled>Train</button>
+        <div id="object-work" hidden>
+          <div class="row">
+            <select id="object" aria-label="Object"></select>
+            <button id="remove-object">Remove</button>
+          </div>
+          <h3>Photos</h3>
+          <label>With it <span id="with-count"></span><progress id="with-bar" max="150"></progress></label>
+          <label>Without it <span id="without-count"></span><progress id="without-bar" max="40"></progress></label>
+          <div class="row">
+            <button id="take" class="primary">Take photo <kbd>Space</kbd></button>
+            <button id="upload">Upload</button>
+            <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          </div>
+          <p class="hint">Change the angle, distance, light and background between photos.</p>
+          <details id="gallery">
+            <summary>See saved photos</summary>
+            <div id="photos"></div>
+          </details>
+          <h3>Training</h3>
+          <button id="train" class="primary wide" disabled>Train</button>
+        </div>
         <p id="train-percent" hidden></p>
         <progress id="train-bar" max="100" aria-label="Training progress" hidden></progress>
         <p id="train-text" aria-live="polite"></p>
         <button id="train-cancel" class="wide" hidden>Stop training</button>
-      </section>
-    </aside>
+      </div>
 
-    <section class="gallery">
-      <h2>Saved photos</h2>
-      <div id="photos"></div>
-    </section>
+      <div id="command-panel" hidden>
+        <form id="new-command" class="stack">
+          <label for="command-name">Name of the pose</label>
+          <input id="command-name" placeholder="e.g. spider" maxlength="30" autocomplete="off">
+          <span class="label">When I show it</span>
+          <div id="new-action"></div>
+          <button id="record" class="primary wide">Record my hand</button>
+        </form>
+        <div id="recording" hidden>
+          <progress id="record-bar" max="100" aria-label="Recording progress"></progress>
+          <button id="record-cancel" class="wide">Cancel</button>
+        </div>
+        <p id="record-text" class="hint" aria-live="polite"></p>
+        <h3>My commands</h3>
+        <div id="my-commands"></div>
+        <details>
+          <summary>Built-in gestures</summary>
+          <div id="built-in-commands"></div>
+        </details>
+      </div>
+    </aside>
   </main>
+  <datalist id="programs"></datalist>
   <div id="toast" role="status" hidden></div>
   <script src="/static/app.js"></script>
 </body>

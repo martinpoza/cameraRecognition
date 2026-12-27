@@ -193,3 +193,35 @@ def test_gesture_photo_is_the_picture_without_drawings(web, monkeypatch, tmp_pat
     monkeypatch.setattr(engine_module, "CAPTURES_DIR", tmp_path / "missing" / "captures")
     web.engine._save_photo()
     assert "Could not save" in web.engine.gesture_message
+
+
+def test_commands_can_be_changed_recorded_and_deleted(web):
+    commands = {c["name"]: c for c in web.get("/api/status").json["commands"]}
+    assert commands["thumbs up"]["action"] == {"kind": "volume", "value": "up"}
+    mute = {"kind": "volume", "value": "mute"}
+    assert web.post("/api/commands", json={"name": "fist", "action": mute}).status_code == 200
+    assert web.engine.commands.action("fist") == mute
+    assert web.post("/api/commands", json={"name": "nope", "action": mute}).status_code == 400
+    assert web.post("/api/recording", json={"name": "fist", "action": mute}).status_code == 400
+    bad = {"kind": "open", "value": "C:/Windows/System32/cmd.exe"}
+    assert web.post("/api/recording", json={"name": "x", "action": bad}).status_code == 400
+    assert web.post("/api/recording", json={"name": "spider", "action": mute}).status_code == 200
+    assert web.get("/api/status").json["recording"]["state"] == "countdown"
+    assert web.post("/api/recording", json={"name": "y", "action": mute}).status_code == 400
+    web.delete("/api/recording")
+    assert web.get("/api/status").json["recording"]["state"] == "failed"
+    web.engine.commands.add("spider", np.zeros((1, 21, 2)), mute)
+    assert web.delete("/api/commands", json={"name": "spider"}).status_code == 200
+    assert web.delete("/api/commands", json={"name": "spider"}).status_code == 400
+
+
+def test_removed_object_is_hidden_but_its_files_are_kept(web, tmp_path):
+    photo = save(web, [[0.1, 0.1, 0.5, 0.5]]).json["photo"]
+    (tmp_path / "custom").mkdir()
+    (tmp_path / "custom" / "pen.onnx").write_bytes(b"model")
+    assert web.delete("/api/objects/pen").status_code == 200
+    assert web.get("/api/status").json["objects"] == []
+    assert len(list((tmp_path / "data" / "_removed").glob(f"pen-*/images/{photo}.jpg"))) == 1
+    kept, = (tmp_path / "custom" / "_removed").glob("pen-*.onnx")
+    assert kept.read_bytes() == b"model"
+    assert not list((tmp_path / "custom").glob("*.onnx"))

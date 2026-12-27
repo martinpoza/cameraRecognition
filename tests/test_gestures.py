@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from camerarec.gestures import GestureControl, name_gesture
+from camerarec.gestures import GestureControl, main_hand, name_gesture
 from camerarec.types import Detection, Track
 
 NAN = float("nan")
@@ -46,30 +46,52 @@ def test_gesture_names(points, name):
 
 
 def show(control, gesture, start, seconds):
-    info = {"gesture": gesture} if gesture else {}
     for i in range(round(seconds * 10) + 1):
-        now = start + i / 10
-        track = Track(1, Detection("hand", 1, (0, 0, 9, 9), dict(info)), 0, now)
-        control.update([track] if gesture else [], now)
+        control.update(gesture, start + i / 10)
 
 
-def test_gesture_control_needs_holding_and_takes_one_photo():
+def make_control():
     log = []
-    control = GestureControl(lambda: log.append("photo"), lambda up: log.append(up))
+
+    def perform(gesture):
+        log.append(gesture)
+        return gesture == "thumbs up"  # the only one that repeats
+
+    return GestureControl(perform), log
+
+
+def test_gesture_needs_holding_and_runs_once_or_repeats():
+    control, log = make_control()
     show(control, "victory", 0, 0.5)
     assert log == []  # too short
-    show(control, None, 1, 0.2)
+    show(control, None, 1, 0.5)
     show(control, "victory", 2, 4)
-    assert log == ["photo"]
-    show(control, "thumbs down", 7, 1.5)
-    assert log[1:] and set(log[1:]) == {False} and len(log[1:]) <= 4
-    show(control, "open hand", 10, 3)
-    assert True not in log
+    assert log == ["victory"]
+    show(control, "thumbs up", 7, 1.5)
+    assert 2 <= log.count("thumbs up") <= 4
+    show(control, None, 9, 3)
+    assert None not in log
 
 
 def test_one_misread_frame_does_not_restart_the_hold():
-    log = []
-    control = GestureControl(lambda: log.append("photo"), log.append)
+    control, log = make_control()
     for i in range(12):  # 1.1 seconds, misread every fourth frame
-        show(control, None if i % 4 == 3 else "victory", i / 10, 0)
-    assert log == ["photo"]
+        control.update(None if i % 4 == 3 else "victory", i / 10)
+    assert log == ["victory"]
+
+
+def test_new_pose_must_be_shown_again_before_it_runs():
+    control, log = make_control()
+    control.wait_for_release("spider", 0)
+    show(control, "spider", 0.1, 3)
+    assert log == []
+    show(control, None, 3.2, 0.5)
+    show(control, "spider", 4, 1)
+    assert log == ["spider"]
+
+
+def test_only_the_biggest_hand_is_obeyed():
+    small, big = (Track(n, Detection("hand", 1, (0, 0, 9, n)), 0, 0) for n in (5, 50))
+    face = Track(9, Detection("face", 1, (0, 0, 99, 99)), 0, 0)
+    assert main_hand([small, big, face]) is big
+    assert main_hand([face]) is None

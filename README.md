@@ -47,16 +47,29 @@ often the built-in one, so a plugged-in webcam is usually camera 1:
 - **hands** draws the fingers and names the gesture: open hand, fist, pointing, victory,
   thumbs up, thumbs down, rock or ok.
 
-On the web page, **Control with gestures** makes them act on the computer. Untick it to only
-see their names. A gesture has to be held for almost a second:
-
-| Gesture | Action |
-| --- | --- |
-| Thumbs up / thumbs down | Volume up / down (Windows) |
-| Victory | Save a photo in `captures/` |
-
 The rules are in `camerarec/actions.py` and `camerarec/gestures.py`. They are plain
 geometry on the detected points, so they need no training.
+
+## Teach it a command
+
+A command is a hand pose that does something. Start the web page and choose **Command**:
+
+```powershell
+.venv\Scripts\python -m camerarec.web --source 1
+```
+
+1. Name the pose and choose what it does: volume, music, a keyboard shortcut, opening a
+   website or a Start menu program, or saving a photo in `captures/`.
+2. Press **Record my hand**. After a countdown, hold the pose for a few seconds and tilt
+   your hand a little.
+3. Lower your hand, then hold the pose for almost a second to run the command.
+
+The built-in gestures can be given actions too. At first, thumbs up and down change the
+volume and victory saves a photo. Untick **Commands on** to only see the names.
+
+No long training is needed: the 21 points of the hand are centred, scaled and compared with
+the 40 recorded examples (`camerarec/commands.py`). The page warns when two poses are too
+alike. Only those points are saved, in `data/commands.json`, never pictures.
 
 ## Teach it a new object
 
@@ -69,12 +82,15 @@ Everything happens on a local web page: watch the camera, label photos and train
 
 The first command is only needed once. The page opens at <http://localhost:8000>.
 
-1. **Object**: add its name, such as `pen`.
+1. Choose **Object** and add its name, such as `pen`.
 2. **Photos**: press `Space`, drag a tight box around the object, press `Enter`. If the
    object is not in the picture, press `N` instead.
-   You can also press **Upload photos** to label JPG, PNG or WebP files, several at once.
+   You can also press **Upload** to label JPG, PNG or WebP files, several at once.
 3. **Train**: press the button. When it finishes, the camera starts recognising the
    object.
+
+**Remove** takes an object off the page. Its photos and model are moved to `data/_removed/`
+and `models/custom/_removed/`, not deleted.
 
 Training unlocks at 20 photos, but aim for about 150 with the object and 40 without:
 
@@ -115,9 +131,10 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
 - [x] **v0.1** Detect objects and faces, track them, show information
 - [x] **v0.2** Local web page to label photos and train new objects
 - [x] **v0.3** Body pose with actions, and hand gestures that control the computer
-- [ ] **v0.4** Zones, events, history and charts
-- [ ] **v0.5** Recognise enrolled people by face, with their consent
-- [ ] **v0.6** Recognise enrolled people by the way they walk (gait)
+- [x] **v0.4** Record your own hand poses and choose what each one does
+- [ ] **v0.5** Zones, events, history and charts
+- [ ] **v0.6** Recognise enrolled people by face, with their consent
+- [ ] **v0.7** Recognise enrolled people by the way they walk (gait)
 
 ## Current limits
 
@@ -125,6 +142,8 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
   book, scissors...). For anything else,
   such as a pen, train your own.
 - Each trained object is a separate model, so every one you add lowers the speed a little.
+- Commands are still poses, not movements, and work with the hand and direction you
+  recorded. Volume, music and shortcuts only work on Windows.
 - Faces are detected, not identified.
 - Tracking uses box overlap only, so ids can change after a long occlusion or
   very fast movement.

@@ -1,12 +1,14 @@
-"""Name hand gestures from 21 points, and use them to control the computer."""
+"""Name hand gestures from 21 points, and notice when one is held."""
 
-import sys
 from collections.abc import Callable
 
 import numpy as np
 
 from .types import Track
 
+GESTURES = (
+    "open hand", "fist", "pointing", "victory", "thumbs up", "thumbs down", "rock", "ok",
+)
 # (base, middle joint, tip) of the index, middle, ring and little fingers.
 FINGERS = ((5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20))
 
@@ -48,41 +50,24 @@ def name_gesture(points: np.ndarray) -> str | None:
     }.get(extended)
 
 
-def press_volume_key(up: bool) -> None:
-    if sys.platform == "win32":
-        import ctypes
-
-        key = 0xAF if up else 0xAE  # the keyboard's volume keys
-        ctypes.windll.user32.keybd_event(key, 0, 0, 0)
-        ctypes.windll.user32.keybd_event(key, 0, 2, 0)
-
-
 class GestureControl:
-    """Thumbs up or down changes the volume; victory takes a photo.
+    """Runs the command of a gesture once it has been held for a moment.
 
-    A gesture has to be held for a moment, so passing movements do nothing.
+    `perform` receives the gesture and returns True if it should run again and again
+    while the gesture is held, as for the volume.
     """
 
-    HOLD = 0.8  # seconds before it acts
-    REPEAT = 0.3  # seconds between volume steps while it is held
+    HOLD = 0.8  # seconds before it acts, so passing movements do nothing
+    REPEAT = 0.3  # seconds between repetitions while it is held
     GRACE = 0.3  # a misread frame shorter than this does not restart the hold
 
-    def __init__(
-        self,
-        take_photo: Callable[[], None],
-        change_volume: Callable[[bool], None] = press_volume_key,
-    ):
-        self.take_photo = take_photo
-        self.change_volume = change_volume
+    def __init__(self, perform: Callable[[str], bool]):
+        self.perform = perform
         self._gesture: str | None = None
         self._next = 0.0
         self._seen = 0.0  # when the held gesture was last recognised
 
-    def update(self, tracks: list[Track], now: float) -> None:
-        hands = [t for t in tracks if t.detection.label == "hand"]
-        # Only the biggest hand, normally the closest, is obeyed.
-        hand = max(hands, key=lambda t: t.detection.box[3] - t.detection.box[1], default=None)
-        gesture = hand.detection.info.get("gesture") if hand else None
+    def update(self, gesture: str | None, now: float) -> None:
         if gesture != self._gesture:
             if self._gesture is None or now - self._seen > self.GRACE:
                 self._gesture = gesture
@@ -90,10 +75,15 @@ class GestureControl:
                 self._seen = now
             return
         self._seen = now
-        if now >= self._next:
-            if gesture in ("thumbs up", "thumbs down"):
-                self.change_volume(gesture == "thumbs up")
-                self._next = now + self.REPEAT
-            elif gesture == "victory":
-                self.take_photo()
-                self._next = float("inf")  # one photo each time it is shown
+        if gesture is not None and now >= self._next:
+            self._next = now + self.REPEAT if self.perform(gesture) else float("inf")
+
+    def wait_for_release(self, gesture: str, now: float) -> None:
+        """Do nothing until this gesture, already being shown, is shown again."""
+        self._gesture, self._seen, self._next = gesture, now, float("inf")
+
+
+def main_hand(tracks: list[Track]) -> Track | None:
+    """The biggest hand, normally the closest. Only this one is obeyed."""
+    hands = [t for t in tracks if t.detection.label == "hand"]
+    return max(hands, key=lambda t: t.detection.box[3] - t.detection.box[1], default=None)

@@ -85,5 +85,20 @@ class Dataset:
         return with_object, len(sizes) - with_object
 
 
+def remove_object(name: str, model_dir: Path) -> None:
+    """Take an object out of the app. Its files are moved aside, not deleted.
+
+    They go to "_removed" folders, a name that objects cannot have.
+    """
+    check_name(name)
+    aside = f"{name}-{datetime.now():%Y%m%d-%H%M%S}"
+    paths = [DATA_DIR / name, model_dir / f"{name}.onnx", model_dir / f"{name}.json"]
+    for path in paths:
+        if path.exists():
+            target = path.parent / "_removed" / (aside + path.suffix)
+            target.parent.mkdir(exist_ok=True)
+            path.rename(target)
+
+
 def list_objects() -> list[str]:
     return sorted(p.parent.name for p in DATA_DIR.glob("*/labels"))

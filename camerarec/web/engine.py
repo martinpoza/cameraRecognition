@@ -7,9 +7,11 @@ from datetime import datetime
 import cv2
 import numpy as np
 
+from .. import dataset, desktop
 from ..actions import ActionReader
+from ..commands import CommandBook, Recorder
 from ..detectors import available_detectors, detect_all
-from ..gestures import GestureControl, press_volume_key
+from ..gestures import GestureControl, main_hand
 from ..models import PROJECT_DIR
 from ..overlay import draw_status, draw_tracks
 from ..source import FrameSource
@@ -28,7 +30,9 @@ class Engine:
         self.gesture_control = True  # let hand gestures act on the computer
         self.gesture_message = ""
         self._message_until = 0.0  # when to stop showing it on the video
-        self._gestures = GestureControl(self._save_photo, self._change_volume)
+        self._gestures = GestureControl(self._perform)
+        self.commands = CommandBook(dataset.DATA_DIR / "commands.json")
+        self.recorder: Recorder | None = None
         self._changed = threading.Condition()
         self._reconnect = True
         self._stopping = False
@@ -56,6 +60,7 @@ class Engine:
             self._changed.notify_all()
 
     def pause(self) -> None:
+        self._stop_recording()
         with self._changed:
             self.paused = True
             self.error = None
@@ -71,6 +76,15 @@ class Engine:
         """Use the newly trained version of a detector."""
         self._loaded.pop(name, None)
         self.enabled = self.enabled | {name}
+
+    def record(self, name: str, action: dict) -> None:
+        """Learn a hand pose from the camera."""
+        if self._frame is None:
+            raise ValueError("There is no camera picture to use")
+        if self.recorder and self.recorder.active:
+            raise ValueError("A pose is already being recorded")
+        self.enabled = self.enabled | {"hands"}
+        self.recorder = Recorder(self.commands, name, action, time.perf_counter())
 
     def latest_frame(self) -> np.ndarray | None:
         """The camera picture without boxes drawn on it."""
@@ -132,10 +146,12 @@ class Engine:
                 self._raw = frame
                 tracks = tracker.update(self._detect(frame), now)
                 actions.update(tracks, now)
+                self._name_poses(tracks)
                 draw_tracks(view, tracks)
-                if self.gesture_control:
-                    self._gestures.update(tracks, now)
-                if now < self._message_until:
+                self._follow_hand(tracks, now)
+                if self.recorder and self.recorder.active:
+                    draw_status(view, self.recorder.message)
+                elif now < self._message_until:
                     draw_status(view, self.gesture_message)
             except Exception as error:  # keep the camera alive and show why
                 self.error = f"Recognition failed: {error}"
@@ -161,9 +177,36 @@ class Engine:
                 self._loaded[name] = available[name]()
         return detect_all({name: self._loaded[name] for name in names}, frame)
 
-    def _change_volume(self, up: bool) -> None:
-        press_volume_key(up)
-        self._tell("Volume up" if up else "Volume down")
+    def _name_poses(self, tracks: list) -> None:
+        """Poses recorded by the user go before the built-in gestures."""
+        for track in tracks:
+            if track.detection.label == "hand":
+                if name := self.commands.match(track.detection.points):
+                    track.detection.info["gesture"] = name
+
+    def _follow_hand(self, tracks: list, now: float) -> None:
+        """Record the hand, or do what its gesture asks for."""
+        hand = main_hand(tracks)
+        recorder = self.recorder
+        if recorder and recorder.active:
+            recorder.update(hand.detection.points if hand else None, now)
+            if not recorder.active:
+                self._tell(recorder.message)
+                # The hand is still up: do not run the new command yet.
+                self._gestures.wait_for_release(recorder.name, now)
+        elif self.gesture_control:
+            self._gestures.update(hand.detection.info.get("gesture") if hand else None, now)
+
+    def _perform(self, gesture: str) -> bool:
+        action = self.commands.action(gesture)
+        if action["kind"] == "photo":
+            self._save_photo()
+        elif action["kind"] != "none":
+            try:
+                self._tell(desktop.run(action))
+            except OSError as error:
+                self._tell(f"That did not work: {error}")
+        return action["kind"] == "volume" and action["value"] != "mute"
 
     def _tell(self, message: str) -> None:
         self.gesture_message = message
@@ -179,7 +222,12 @@ class Engine:
         except OSError as error:  # a full disk must not stop the video
             self._tell(f"Could not save the photo: {error.strerror}")
 
+    def _stop_recording(self) -> None:
+        if self.recorder:
+            self.recorder.cancel()
+
     def _fail(self, message: str) -> None:
+        self._stop_recording()
         with self._changed:
             self.error = message
             self.fps = 0.0
