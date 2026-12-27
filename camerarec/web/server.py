@@ -69,22 +69,31 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
         )
         return Response(parts, mimetype="multipart/x-mixed-replace; boundary=frame")
 
+    @app.get("/live")
+    def live():
+        """What is being seen, as server-sent events."""
+        events = (f"data: {json.dumps(live)}\n\n" for live in engine.live())
+        return Response(events, mimetype="text/event-stream")
+
     @app.get("/api/status")
     def status():
         objects = []
         for name in list_objects():
-            with_object, without = Dataset(name).counts()
+            dataset = Dataset(name)
+            with_object, without = dataset.counts()
             results = CUSTOM_DIR / f"{name}.json"
             objects.append(
                 {
                     "name": name, "with": with_object, "without": without,
+                    "cover": dataset.cover(),
                     "model": json.loads(results.read_text()) if results.exists() else None,
                 }
             )
         recorder, book = engine.recorder, engine.commands
         return jsonify(
             commands=[
-                {"name": name, "built_in": name not in book.poses, "action": book.action(name)}
+                {"name": name, "built_in": name not in book.poses,
+                 "action": book.action(name), "points": book.portrait(name).round(3).tolist()}
                 for name in [*sorted(book.poses), *(g for g in GESTURES if g not in book.poses)]
             ],
             recording=recorder and {

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from camerarec.gestures import GestureControl, main_hand, name_gesture
+from camerarec.gestures import GESTURES, GestureControl, example, main_hand, name_gesture
 from camerarec.types import Detection, Track
 
 NAN = float("nan")
@@ -95,3 +95,17 @@ def test_only_the_biggest_hand_is_obeyed():
     face = Track(9, Detection("face", 1, (0, 0, 99, 99)), 0, 0)
     assert main_hand([small, big, face]) is big
     assert main_hand([face]) is None
+
+
+@pytest.mark.parametrize("gesture", GESTURES)
+def test_drawings_of_gestures_are_read_as_that_gesture(gesture):
+    assert name_gesture(example(gesture)) == gesture
+
+
+def test_hold_progress():
+    control, log = make_control()
+    assert control.progress(0) == 0
+    control.update("victory", 10)
+    assert control.progress(10.4) == pytest.approx(0.5)
+    show(control, "victory", 10.1, 1)
+    assert log == ["victory"] and control.progress(11.2) == 0  # already done

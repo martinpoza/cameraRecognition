@@ -8,103 +8,114 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
+  <header class="top">
     <h1>cameraRecognition</h1>
     <form id="camera-form">
-      <label for="source">Camera</label>
-      <input id="source" size="10" autocomplete="off" title="Camera number, or a phone stream address">
-      <button>Connect</button>
       <span id="fps"></span>
+      <label for="source">Camera</label>
+      <input id="source" size="6" autocomplete="off" title="Camera number, or a phone stream address">
+      <button>Connect</button>
     </form>
   </header>
 
   <main>
-    <section class="stage">
+    <section class="stage" aria-label="Camera">
+      <p id="sentence">Looking</p>
       <div class="picture">
         <img id="live" src="/stream" alt="Live camera">
         <canvas id="canvas" hidden></canvas>
+        <p id="count" hidden></p>
+        <p id="message" hidden></p>
         <p id="camera-off" hidden>The camera is off while training. You can unplug it.</p>
         <p id="camera-error" role="alert" hidden></p>
       </div>
       <div id="live-tools" class="tools">
-        <div id="detectors" class="chips" role="group" aria-label="Show on the camera"></div>
-        <label class="switch"><input id="gesture-control" type="checkbox"> Commands on</label>
-        <span id="gesture-status" class="hint" aria-live="polite"></span>
+        <span class="soft">Look for</span>
+        <div id="detectors" role="group" aria-label="Look for"></div>
+        <button id="gesture-control" class="toggle">Commands</button>
       </div>
       <div id="label-tools" class="tools" hidden>
         <button id="save" class="primary" disabled>Save <kbd>Enter</kbd></button>
-        <button id="save-empty">No object here <kbd>N</kbd></button>
+        <button id="save-empty">Not in this photo <kbd>N</kbd></button>
         <button id="undo" disabled>Undo box</button>
         <button id="cancel"><span id="cancel-text">Cancel</span> <kbd>Esc</kbd></button>
         <button id="stop-upload" hidden>Stop upload</button>
-        <span id="label-hint" class="hint">Drag a tight box around the whole object</span>
+        <span id="label-hint" class="soft">Drag a tight box around the whole object</span>
       </div>
     </section>
 
     <aside>
-      <h2 id="teach">What do you want to teach it?</h2>
-      <div class="modes" role="group" aria-labelledby="teach">
-        <button data-mode="object"><strong>Object</strong>Recognise a thing</button>
-        <button data-mode="command"><strong>Command</strong>A hand pose that does something</button>
+      <div class="modes" role="group" aria-label="What to teach">
+        <span>Teach it</span>
+        <button data-mode="command">a command</button>
+        <button data-mode="object">an object</button>
+      </div>
+
+      <div id="command-panel" hidden>
+        <form id="new-command" class="recorder">
+          <figure class="plate">
+            <svg id="mirror" role="img" aria-label="Your hand, live"></svg>
+            <figcaption id="mirror-text">Raise your hand to the camera</figcaption>
+            <progress id="record-bar" max="100" aria-label="Recording progress" hidden></progress>
+          </figure>
+          <div class="fields">
+            <label for="command-name">Name this pose</label>
+            <input id="command-name" placeholder="spider" maxlength="30" autocomplete="off">
+            <span class="label">When I hold it</span>
+            <div id="new-action"></div>
+            <button id="record" class="primary">Record my hand</button>
+            <button id="record-cancel" type="button" hidden>Stop recording</button>
+          </div>
+        </form>
+        <p id="record-text" class="soft" aria-live="polite"></p>
+        <section id="editor" hidden>
+          <header><h2 id="editor-name"></h2><button id="editor-close">Close</button></header>
+          <div id="editor-action"></div>
+          <div id="editor-tools" class="tools">
+            <button id="again">Record again</button>
+            <button id="delete-command" class="danger">Delete</button>
+          </div>
+        </section>
+        <div id="poses" class="poses"></div>
       </div>
 
       <div id="object-panel" hidden>
         <form id="new-object">
-          <input id="new-name" placeholder="Name, e.g. pen" aria-label="New object name"
-                 maxlength="40" autocomplete="off">
-          <button>Add object</button>
-        </form>
-        <div id="object-work" hidden>
-          <div class="row">
-            <select id="object" aria-label="Object"></select>
-            <button id="remove-object">Remove</button>
+          <label for="new-name">Name a thing it should recognise</label>
+          <div class="line">
+            <input id="new-name" placeholder="pen" maxlength="40" autocomplete="off">
+            <button>Add</button>
           </div>
-          <h3>Photos</h3>
-          <label>With it <span id="with-count"></span><progress id="with-bar" max="150"></progress></label>
-          <label>Without it <span id="without-count"></span><progress id="without-bar" max="40"></progress></label>
-          <div class="row">
+        </form>
+        <div id="objects" class="poses"></div>
+        <div id="object-work" hidden>
+          <header><h2 id="object-name"></h2><button id="remove-object" class="danger">Remove</button></header>
+          <p class="sheet-title"><span>Photos with it</span><b id="with-count"></b></p>
+          <div id="with-sheet" class="sheet"></div>
+          <p class="sheet-title"><span>Photos without it</span><b id="without-count"></b></p>
+          <div id="without-sheet" class="sheet"></div>
+          <div class="tools">
             <button id="take" class="primary">Take photo <kbd>Space</kbd></button>
-            <button id="upload">Upload</button>
+            <button id="upload">Upload photos</button>
             <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
           </div>
-          <p class="hint">Change the angle, distance, light and background between photos.</p>
+          <p class="soft">Change the angle, distance, light and background between photos.</p>
           <details id="gallery">
             <summary>See saved photos</summary>
             <div id="photos"></div>
           </details>
-          <h3>Training</h3>
-          <button id="train" class="primary wide" disabled>Train</button>
+          <button id="train" class="primary" disabled>Train</button>
         </div>
         <p id="train-percent" hidden></p>
         <progress id="train-bar" max="100" aria-label="Training progress" hidden></progress>
-        <p id="train-text" aria-live="polite"></p>
-        <button id="train-cancel" class="wide" hidden>Stop training</button>
-      </div>
-
-      <div id="command-panel" hidden>
-        <form id="new-command" class="stack">
-          <label for="command-name">Name of the pose</label>
-          <input id="command-name" placeholder="e.g. spider" maxlength="30" autocomplete="off">
-          <span class="label">When I show it</span>
-          <div id="new-action"></div>
-          <button id="record" class="primary wide">Record my hand</button>
-        </form>
-        <div id="recording" hidden>
-          <progress id="record-bar" max="100" aria-label="Recording progress"></progress>
-          <button id="record-cancel" class="wide">Cancel</button>
-        </div>
-        <p id="record-text" class="hint" aria-live="polite"></p>
-        <h3>My commands</h3>
-        <div id="my-commands"></div>
-        <details>
-          <summary>Built-in gestures</summary>
-          <div id="built-in-commands"></div>
-        </details>
+        <p id="train-text" class="soft" aria-live="polite"></p>
+        <button id="train-cancel" hidden>Stop training</button>
       </div>
     </aside>
   </main>
   <datalist id="programs"></datalist>
   <div id="toast" role="status" hidden></div>
+  <script src="/static/hand.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -13,8 +13,11 @@ let busy = false;
 let uploads = [];     // chosen files still waiting to be labelled
 let uploadTotal = 0;
 let galleryKey = "";
-let mode = localStorage.getItem("mode") || "object"; // what is being taught: object or command
+let mode = localStorage.getItem("mode") || "command"; // what is being taught: object or command
 let commandsKey = "";
+let objectsKey = "";
+let editing = "";     // command whose action is being changed
+let shown = null;     // gesture in front of the camera right now
 
 async function api(method, path, data) {
   const isFile = data instanceof Blob;
@@ -61,9 +64,7 @@ async function refresh() {
   $("camera-error").textContent = camera.error || "";
   $("fps").textContent = camera.error || camera.paused ? "" : `${camera.fps} FPS`;
   if (!$("source").value && document.activeElement !== $("source")) $("source").value = camera.source;
-  $("gesture-control").checked = status.gesture_control;
-  const handsOn = status.detectors.some((d) => d.name === "hands" && d.on);
-  $("gesture-status").textContent = !status.gesture_control ? "" : handsOn ? status.gesture_message : "Tick hands to use them.";
+  $("gesture-control").setAttribute("aria-pressed", status.gesture_control);
   showMode();
   showDetectors();
   showObject();
@@ -85,17 +86,17 @@ function showDetectors() {
   if ($("detectors").dataset.names !== names) {
     $("detectors").dataset.names = names;
     $("detectors").replaceChildren(...status.detectors.map(({ name }) => {
-      const label = document.createElement("label");
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.dataset.name = name;
-      box.onchange = () => act(() => api("POST", "/api/detectors", { name, on: box.checked }));
-      label.append(box, ` ${name}`);
-      return label;
+      const button = document.createElement("button");
+      button.className = "toggle";
+      button.dataset.name = name;
+      button.textContent = name;
+      button.onclick = () => act(() =>
+        api("POST", "/api/detectors", { name, on: button.getAttribute("aria-pressed") !== "true" }));
+      return button;
     }));
   }
   for (const { name, on } of status.detectors) {
-    document.querySelector(`#detectors [data-name="${name}"]`).checked = on;
+    document.querySelector(`#detectors [data-name="${name}"]`).setAttribute("aria-pressed", on);
   }
 }
 
@@ -106,20 +107,64 @@ function info() {
 function showObject() {
   const names = [...new Set([...status.objects.map((o) => o.name), ...added])].sort();
   if (!names.includes(current)) current = names[0] || "";
-  const select = $("object");
-  if (select.dataset.names !== names.join()) {
-    select.dataset.names = names.join();
-    select.replaceChildren(...names.map((n) => new Option(n, n)));
-  }
-  $("object-work").hidden = !names.length;
-  select.value = current;
+  $("object-work").hidden = !current;
+  $("object-name").textContent = current;
   const counts = info();
-  $("with-count").textContent = `${counts.with} of 150`;
-  $("without-count").textContent = `${counts.without} of 40`;
-  $("with-bar").value = counts.with;
-  $("without-bar").value = counts.without;
+  fillSheet("with", counts.with, 150);
+  fillSheet("without", counts.without, 40);
+  const key = JSON.stringify([current, names, status.objects.map((o) => [o.cover, o.with, Boolean(o.model)])]);
+  if (key !== objectsKey) {
+    objectsKey = key;
+    $("objects").replaceChildren(...names.map(objectTile));
+  }
   $("upload").disabled = !current;
   $("take").disabled = !current || Boolean(status.camera.error) || status.camera.paused;
+}
+
+function fillSheet(kind, taken, goal) {
+  $(`${kind}-count`).textContent = `${taken} of ${goal}`;
+  const sheet = $(`${kind}-sheet`);
+  while (sheet.children.length < goal) sheet.append(document.createElement("i"));
+  [...sheet.children].forEach((frame, n) => frame.classList.toggle("taken", n < taken));
+}
+
+function tile(name, detail, picture, pressed, onclick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "pose";
+  button.setAttribute("aria-pressed", pressed);
+  const title = document.createElement("strong");
+  title.textContent = name;
+  const small = document.createElement("small");
+  small.textContent = detail;
+  button.append(picture, title, small);
+  button.onclick = onclick;
+  return button;
+}
+
+function objectTile(name) {
+  const object = status.objects.find((o) => o.name === name);
+  const crop = document.createElement("span");
+  crop.className = "crop";
+  if (object?.cover) {
+    // A square around the object's box, as big as the photo allows.
+    const { photo, box: [x1, y1, x2, y2] } = object.cover;
+    const image = new Image();
+    image.onload = () => {
+      const { naturalWidth: W, naturalHeight: H } = image;
+      const side = Math.min(W, H, 1.15 * Math.max((x2 - x1) * W, (y2 - y1) * H));
+      const at = (from, to, size) => {
+        const start = Math.min(size - side, Math.max(0, ((from + to) * size - side) / 2));
+        return size > side ? (100 * start) / (size - side) : 0;
+      };
+      crop.style.backgroundImage = `url("${image.src}")`;
+      crop.style.backgroundSize = `${(100 * W) / side}% ${(100 * H) / side}%`;
+      crop.style.backgroundPosition = `${at(x1, x2, W)}% ${at(y1, y2, H)}%`;
+    };
+    image.src = `/photos/${name}/${photo}.jpg`;
+  }
+  const detail = object?.model ? "Trained" : `${object?.with || 0} photos`;
+  return tile(name, detail, crop, name === current, () => { choose(name); refresh(); });
 }
 
 function showTraining() {
@@ -210,6 +255,7 @@ function setLabelling(on) {
   $("live").hidden = on;
   canvas.hidden = !on;
   $("live-tools").hidden = on;
+  $("message").hidden = $("count").hidden = true;
   $("label-tools").hidden = !on;
   if (!on) { shot = null; boxes = []; drag = null; uploads = []; }
 }
@@ -244,7 +290,6 @@ async function label(id) {
   await image.decode();
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
-  canvas.style.width = `min(100%, ${75 * canvas.width / canvas.height}vh)`; // fit tall photos
   setLabelling(true);
   shot = { id, image };
   boxes = [];
@@ -320,7 +365,7 @@ $("files").onchange = () => {
 
 document.onkeydown = (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target.matches("input:not([type=checkbox]), select")) return;
+  if (event.target.matches("input, select")) return;
   if (event.target.matches("summary")) return;
   if (!shot && event.key === " " && mode === "object" && !$("take").disabled) act(takePhoto);
   else if (shot && event.key === "Enter") save();
@@ -382,55 +427,128 @@ function record(name, action) {
   act(() => api("POST", "/api/recording", { name, action }));
 }
 
-function commandRow({ name, built_in, action }) {
-  const row = document.createElement("div");
-  row.className = "command";
-  const head = document.createElement("header");
-  const title = document.createElement("strong");
-  title.textContent = name;
-  head.append(title);
-  const picker = actionPicker(action, name, (chosen) => act(async () => {
-    try {
-      await api("POST", "/api/commands", { name, action: chosen });
-    } catch (error) {
-      commandsKey = ""; // show what is really saved
-      throw error;
-    }
-  }));
-  if (!built_in) {
-    const buttons = document.createElement("div");
-    const again = document.createElement("button");
-    again.textContent = "Record again";
-    again.onclick = () => record(name, action);
-    const remove = document.createElement("button");
-    remove.textContent = "Delete";
-    remove.onclick = () => {
-      if (confirm(`Delete the command "${name}"?`)) act(() => api("DELETE", "/api/commands", { name }));
-    };
-    buttons.append(again, remove);
-    head.append(buttons);
-  }
-  row.append(head, picker);
-  return row;
+const actionText = ({ kind, value }) =>
+  kind === "none" ? "Does nothing"
+    : kind === "photo" ? "Save a photo"
+      : kind === "keys" ? value
+        : kind === "open" ? `Open ${value.replace(/^https?:\/\/(www\.)?/, "")}`
+          : ACTIONS.find(([key]) => key === `${kind}:${value}`)[1];
+
+function openEditor(name) {
+  const command = status.commands.find((c) => c.name === name);
+  editing = command ? name : "";
+  $("editor").hidden = !command;
+  for (const button of $("poses").children) button.setAttribute("aria-pressed", button.dataset.name === editing);
+  if (!command) return;
+  $("editor-name").textContent = name;
+  $("editor-tools").hidden = command.built_in;
+  $("editor-action").replaceChildren(actionPicker(command.action, name, (action) =>
+    act(async () => {
+      try {
+        await api("POST", "/api/commands", { name, action });
+      } catch (error) {
+        commandsKey = ""; // show what is really saved
+        throw error;
+      }
+    })));
 }
 
 function showCommands() {
   const recording = status.recording;
   const active = Boolean(recording) && ["countdown", "recording"].includes(recording.state);
-  $("recording").hidden = !active;
-  $("record").disabled = active || Boolean(status.camera.error) || status.camera.paused;
-  if (active) $("record-bar").value = recording.percent;
-  $("record-text").textContent = recording
+  $("record").hidden = active;
+  $("record-cancel").hidden = !active;
+  $("record").disabled = Boolean(status.camera.error) || status.camera.paused;
+  $("record-text").textContent = recording && !active
     ? recording.message
-    : "Hold one pose for a few seconds and tilt your hand a little. Only the points of your hand are saved, not pictures.";
+    : "Hold one pose for a few seconds and tilt your hand a little. Only these points are saved, never pictures.";
   const key = JSON.stringify(status.commands);
   if (key === commandsKey) return; // so menus are not rebuilt while being used
   commandsKey = key;
-  const mine = status.commands.filter((c) => !c.built_in);
-  if (mine.length) $("my-commands").replaceChildren(...mine.map(commandRow));
-  else $("my-commands").textContent = "None yet.";
-  $("built-in-commands").replaceChildren(...status.commands.filter((c) => c.built_in).map(commandRow));
+  $("poses").replaceChildren(...status.commands.map(({ name, action, points }) => {
+    const button = tile(name, actionText(action), portrait(points), false, () => {
+      openEditor(editing === name ? "" : name);
+      if (editing) $("editor").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    button.dataset.name = name;
+    return button;
+  }));
+  showGesture();
+  openEditor(editing);
 }
+
+function showGesture() {
+  for (const button of $("poses").children) button.classList.toggle("shown", button.dataset.name === shown);
+}
+
+$("editor-close").onclick = () => openEditor("");
+$("again").onclick = () => record(editing, status.commands.find((c) => c.name === editing).action);
+$("delete-command").onclick = () => {
+  const name = editing;
+  if (confirm(`Delete the command "${name}"?`)) act(() => api("DELETE", "/api/commands", { name }));
+};
+
+// ---- What the camera sees right now ----
+
+let ghosts = 0;
+function showMirror(hand, recording) {
+  const mirror = $("mirror");
+  const old = mirror.querySelector(".now");
+  if (!recording && ghosts) { mirror.replaceChildren(); ghosts = 0; } else old?.remove();
+  if (hand) {
+    if (recording && !recording.seconds && ghosts < 60) { // keep a trace of what is recorded
+      mirror.append(drawHand(hand, "ghost"));
+      ghosts += 1;
+    }
+    mirror.append(drawHand(hand, "now"));
+  }
+  $("mirror-text").textContent = recording ? recording.message : hand ? shown || "" : "Raise your hand to the camera";
+  $("record-bar").hidden = !recording;
+  if (recording) $("record-bar").value = recording.percent;
+}
+
+// "A person showing victory and 2 cups"
+const DOING = { "hand raised": "with a hand raised", "hands up": "with both hands up" };
+function describe(seen) {
+  const people = seen.filter((s) => s.label === "person");
+  const signs = seen.filter((s) => s.label === "hand" && s.doing);
+  let things = seen;
+  if (people.length) things = things.filter((s) => s.label !== "face" && s.label !== "hand");
+  if (people.length === 1 && signs.length) { // the hand is theirs, and says more than the pose
+    things = things.map((s) => (s === people[0] ? { label: "person", doing: `showing ${signs[0].doing}` } : s));
+  }
+  const groups = new Map();
+  for (const { label, doing } of things) {
+    const words = !doing ? label : label === "hand" ? `hand showing ${doing}` : `${label} ${DOING[doing] || doing}`;
+    groups.set(words, (groups.get(words) || 0) + 1);
+  }
+  const parts = [...groups].sort(([a], [b]) => b.includes(" ") - a.includes(" ")).slice(0, 2).map(([words, n]) =>
+    n > 1 ? `${n} × ${words}` : `${/^[aeiou]/.test(words) ? "an" : "a"} ${words}`);
+  if (!parts.length) return "Nothing in view";
+  const text = parts.join(" and ");
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+let nextSentence = "";
+let sentenceSince = 0;
+function showSentence(text) {
+  // Wait until it settles, so it does not flicker with one odd frame.
+  if (text !== nextSentence) { nextSentence = text; sentenceSince = performance.now(); }
+  if (performance.now() - sentenceSince > 350 && $("sentence").textContent !== text) $("sentence").textContent = text;
+}
+
+$("mirror").setAttribute("viewBox", "-2.2 -2.3 4.4 4.4");
+new EventSource("/live").onmessage = (event) => {
+  const { seen, hand, gesture = null, message, recording } = JSON.parse(event.data);
+  const off = !status || status.camera.error || status.camera.paused;
+  showSentence(shot ? "Draw a box around it" : off ? "Camera off" : describe(seen));
+  if (gesture !== shown) { shown = gesture; showGesture(); }
+  showMirror(hand, recording);
+  $("message").hidden = !message || Boolean(shot);
+  $("message").textContent = message || "";
+  $("count").hidden = !recording?.seconds || Boolean(shot);
+  $("count").textContent = recording?.seconds || "";
+};
 
 const newAction = actionPicker({ kind: "media", value: "play" }, "the new pose");
 $("new-action").append(newAction);
@@ -475,7 +593,6 @@ function choose(name) {
   localStorage.setItem("object", name);
   if (shot) setLabelling(false);
 }
-$("object").onchange = (event) => { choose(event.target.value); event.target.blur(); refresh(); };
 $("new-object").onsubmit = (event) => {
   event.preventDefault();
   const name = $("new-name").value.trim().toLowerCase().replace(/\s+/g, "-");
@@ -492,10 +609,7 @@ $("camera-form").onsubmit = (event) => {
   $("source").blur();
   act(() => api("POST", "/api/camera", { source: $("source").value }));
 };
-$("gesture-control").onchange = (event) => {
-  const on = event.target.checked;
-  act(() => api("POST", "/api/gestures", { on }));
-};
+$("gesture-control").onclick = () => act(() => api("POST", "/api/gestures", { on: !status.gesture_control }));
 $("train").onclick = () => act(() => api("POST", "/api/train", { object: current }));
 $("train-cancel").onclick = () => {
   if (confirm("Stop training? Progress from this training is lost.")) act(() => api("DELETE", "/api/train"));

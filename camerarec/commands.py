@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .gestures import GESTURES, name_gesture
+from .gestures import GESTURES, example, name_gesture
 
 LIMIT = 0.3  # how different a hand may be from the recorded ones; see distances()
 _SAFE_NAME = re.compile(r"[a-z0-9][a-z0-9 _-]{0,29}")
@@ -51,6 +51,13 @@ class CommandBook:
 
     def action(self, name: str | None) -> dict:
         return self.actions.get(name, NOTHING)
+
+    def portrait(self, name: str) -> np.ndarray:
+        """One hand to draw for this command: its most typical example."""
+        if name not in self.poses:
+            return normalize(example(name))
+        examples = self.poses[name]
+        return examples[distances(examples.mean(axis=0), examples).argmin()]
 
     def match(self, points: np.ndarray, skip: str | None = None) -> str | None:
         """The recorded pose most like this hand, if any is close enough."""
@@ -115,6 +122,10 @@ class Recorder:
     @property
     def active(self) -> bool:
         return self.state in ("countdown", "recording")
+
+    def seconds_left(self, now: float) -> int:
+        """What the countdown shows; 0 once it is over."""
+        return max(0, int(self._start - now) + 1) if self.state == "countdown" else 0
 
     @property
     def percent(self) -> int:

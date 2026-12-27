@@ -1,4 +1,8 @@
-"""Draw boxes and information on a frame."""
+"""Draw what was found on a frame.
+
+Each finger has its own colour, the same as on the web page (static/style.css).
+Everything else is white, so hands and bodies stand out from the boxes.
+"""
 
 import cv2
 import numpy as np
@@ -6,79 +10,106 @@ import numpy as np
 from .types import Track
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
-# BGR colours; a label always gets the same one.
-PALETTE = (
-    (80, 200, 255), (120, 220, 120), (255, 170, 90), (200, 130, 255),
-    (90, 140, 255), (230, 220, 90), (180, 180, 255), (160, 230, 200),
-)
-
-
-BODY = (
-    (5, 7), (7, 9), (6, 8), (8, 10), (5, 6), (5, 11), (6, 12), (11, 12),
-    (11, 13), (13, 15), (12, 14), (14, 16), (0, 1), (0, 2), (1, 3), (2, 4),
+WHITE, INK = (255, 255, 255), (22, 20, 20)
+# BGR: thumb, index, middle, ring, little.
+THUMB, INDEX, MIDDLE, RING, LITTLE = FINGERS = (
+    (52, 70, 232), (28, 168, 247), (98, 170, 40), (214, 138, 18), (176, 72, 206),
 )
 HAND = (
-    (0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10),
-    (10, 11), (11, 12), (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17),
-    (17, 18), (18, 19), (19, 20),
+    (WHITE, ((0, 1), (1, 5), (5, 9), (9, 13), (13, 17), (17, 0))),
+    *(
+        (color, tuple((first + i, first + i + 1) for i in range(3)))
+        for color, first in zip(FINGERS, (1, 5, 9, 13, 17))
+    ),
+)
+BODY = (
+    (WHITE, ((0, 1), (0, 2), (1, 3), (2, 4), (5, 6), (5, 11), (6, 12), (11, 12))),
+    (THUMB, ((5, 7), (7, 9))),
+    (RING, ((6, 8), (8, 10))),
+    (INDEX, ((11, 13), (13, 15))),
+    (MIDDLE, ((12, 14), (14, 16))),
 )
 BONES = {17: BODY, 21: HAND}
 
 
-def color_for(label: str) -> tuple[int, int, int]:
-    return PALETTE[sum(label.encode()) % len(PALETTE)]
-
-
-def draw_tracks(frame: np.ndarray, tracks: list[Track]) -> None:
+def draw_tracks(frame: np.ndarray, tracks: list[Track], scale: float = 1.0) -> None:
+    """`scale` is how much bigger this frame is than the one that was searched."""
+    # Lines and letters grow with the picture, so they look the same at any size.
+    unit = max(frame.shape[1] / 640, 0.75)
     for track in tracks:
         detection = track.detection
-        lines = [
-            f"{detection.label} #{track.id}",
-            f"{detection.confidence:.0%}  {track.age:.0f}s",
-            *(f"{key}: {value}" for key, value in detection.info.items()),
-        ]
-        color = color_for(detection.label)
-        if detection.points is not None:
-            _draw_points(frame, detection.points, color)
-        _draw_box(frame, detection.box, lines, color)
+        x1, y1, x2, y2 = (round(v * scale) for v in detection.box)
+        if detection.points is None:
+            _draw_corners(frame, (x1, y1, x2, y2), unit)
+        else:
+            _draw_points(frame, detection.points * scale, unit)
+        # What it is doing matters more than what it is.
+        doing = detection.info.get("gesture") or detection.info.get("action")
+        name = doing or detection.label
+        _draw_label(frame, name, f"{detection.confidence:.0%}", x1, y1, unit)
+
+
+def draw_hold(frame: np.ndarray, track: Track, progress: float, scale: float = 1.0) -> None:
+    """A ring around the hand that closes while a command is being held."""
+    unit = max(frame.shape[1] / 640, 0.75)
+    points = track.detection.points * scale
+    center = points.mean(axis=0)
+    radius = round(np.linalg.norm(points - center, axis=1).max() + 14 * unit)
+    middle = tuple(int(v) for v in center)
+    cv2.circle(frame, middle, radius, WHITE, round(unit), cv2.LINE_AA)
+    cv2.ellipse(
+        frame, middle, (radius, radius), -90, 0, 360 * progress, WHITE,
+        round(5 * unit), cv2.LINE_AA,
+    )
 
 
 def draw_status(frame: np.ndarray, text: str) -> None:
     height = frame.shape[0]
     width = cv2.getTextSize(text, FONT, 0.5, 1)[0][0]
-    cv2.rectangle(frame, (0, height - 26), (width + 20, height), (20, 20, 20), cv2.FILLED)
-    cv2.putText(frame, text, (10, height - 9), FONT, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.rectangle(frame, (0, height - 26), (width + 20, height), WHITE, cv2.FILLED)
+    cv2.putText(frame, text, (10, height - 9), FONT, 0.5, INK, 1, cv2.LINE_AA)
 
 
-def _draw_points(frame: np.ndarray, points: np.ndarray, color) -> None:
+def _draw_points(frame: np.ndarray, points: np.ndarray, unit: float) -> None:
     visible = ~np.isnan(points[:, 0])
-    pixels = np.nan_to_num(points).astype(int).tolist()
-    for a, b in BONES[len(points)]:
-        if visible[a] and visible[b]:
-            cv2.line(frame, pixels[a], pixels[b], color, 2, cv2.LINE_AA)
+    pixels = np.nan_to_num(points).round().astype(int).tolist()
+    bones = [
+        (pixels[a], pixels[b], color)
+        for color, pairs in BONES[len(points)]
+        for a, b in pairs
+        if visible[a] and visible[b]
+    ]
+    for a, b, _ in bones:  # a dark edge first, to be seen on any background
+        cv2.line(frame, a, b, INK, round(5 * unit), cv2.LINE_AA)
+    for a, b, color in bones:
+        cv2.line(frame, a, b, color, round(3 * unit), cv2.LINE_AA)
     for point, seen in zip(pixels, visible):
         if seen:
-            cv2.circle(frame, point, 3, (255, 255, 255), cv2.FILLED, cv2.LINE_AA)
+            cv2.circle(frame, point, round(3.2 * unit), INK, cv2.FILLED, cv2.LINE_AA)
+            cv2.circle(frame, point, round(2.2 * unit), WHITE, cv2.FILLED, cv2.LINE_AA)
 
 
-def _draw_box(frame, box, lines, color) -> None:
-    x1, y1, x2, y2 = (int(v) for v in box)
-    cv2.rectangle(frame, (x1, y1), (x2, y2), color, 1, cv2.LINE_AA)
+def _draw_corners(frame: np.ndarray, box, unit: float) -> None:
+    x1, y1, x2, y2 = box
+    length = round(max(8 * unit, min(x2 - x1, y2 - y1) / 7))
+    for color, width in ((INK, 4), (WHITE, 2)):
+        for x, dx in ((x1, length), (x2, -length)):
+            for y, dy in ((y1, length), (y2, -length)):
+                corner = np.array([(x + dx, y), (x, y), (x, y + dy)])
+                cv2.polylines(frame, [corner], False, color, round(width * unit), cv2.LINE_AA)
 
-    # Thick corners.
-    corner = max(8, min(x2 - x1, y2 - y1) // 5)
-    for x, dx in ((x1, corner), (x2, -corner)):
-        for y, dy in ((y1, corner), (y2, -corner)):
-            cv2.line(frame, (x, y), (x + dx, y), color, 3, cv2.LINE_AA)
-            cv2.line(frame, (x, y), (x, y + dy), color, 3, cv2.LINE_AA)
 
-    # Info panel: above the box, or inside it when there is no room above.
-    line_height, pad = 17, 5
-    panel_w = max(cv2.getTextSize(t, FONT, 0.45, 1)[0][0] for t in lines) + 2 * pad
-    panel_h = line_height * len(lines) + pad
-    left = max(0, min(x1, frame.shape[1] - panel_w))
-    top = y1 - panel_h - 3 if y1 - panel_h - 3 >= 0 else y1 + 3
-    cv2.rectangle(frame, (left, top), (left + panel_w, top + panel_h), color, cv2.FILLED)
-    for i, text in enumerate(lines):
-        baseline = (left + pad, top + line_height * (i + 1) - 3)
-        cv2.putText(frame, text, baseline, FONT, 0.45, (20, 20, 20), 1, cv2.LINE_AA)
+def _draw_label(frame, name: str, detail: str, left: int, top: int, unit: float) -> None:
+    size, small, pad = 0.52 * unit, 0.4 * unit, round(7 * unit)
+    name_width = cv2.getTextSize(name, FONT, size, 1)[0][0]
+    width = name_width + cv2.getTextSize(detail, FONT, small, 1)[0][0] + 3 * pad
+    height = round(24 * unit)
+    x = max(0, min(left, frame.shape[1] - width))
+    y = max(0, top - height - round(6 * unit))
+    cv2.rectangle(frame, (x, y), (x + width, y + height), WHITE, cv2.FILLED)
+    baseline = y + height - round(7.5 * unit)
+    cv2.putText(frame, name, (x + pad, baseline), FONT, size, INK, 1, cv2.LINE_AA)
+    cv2.putText(
+        frame, detail, (x + 2 * pad + name_width, baseline), FONT, small, (120, 118, 118),
+        1, cv2.LINE_AA,
+    )

@@ -9,15 +9,16 @@ import numpy as np
 
 from .. import dataset, desktop
 from ..actions import ActionReader
-from ..commands import CommandBook, Recorder
+from ..commands import CommandBook, Recorder, normalize
 from ..detectors import available_detectors, detect_all
 from ..gestures import GestureControl, main_hand
 from ..models import PROJECT_DIR
-from ..overlay import draw_status, draw_tracks
+from ..overlay import draw_hold, draw_tracks
 from ..source import FrameSource
 from ..tracker import IouTracker
 
 CAPTURES_DIR = PROJECT_DIR / "captures"
+VIEW_WIDTH = 960  # the video is enlarged to this before drawing, so drawings are sharp
 
 
 class Engine:
@@ -39,6 +40,7 @@ class Engine:
         self._frame: np.ndarray | None = None
         self._jpeg = _encode(np.zeros((480, 640, 3), np.uint8))
         self._sequence = 0
+        self._live: dict = {"seen": []}  # what the page shows about the current picture
         self._raw: np.ndarray | None = None  # the frame being looked at
         self._loaded = {}
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -101,6 +103,16 @@ class Engine:
                 seen, jpeg = self._sequence, self._jpeg
             yield jpeg
 
+    def live(self):
+        """Yield what is being seen, a few times per second."""
+        seen = -1
+        while not self._stopping:
+            with self._changed:
+                self._changed.wait_for(lambda: self._sequence != seen, timeout=2)
+                seen, live = self._sequence, self._live
+            yield live
+            time.sleep(0.07)
+
     def _run(self) -> None:
         camera = None
         tracker, actions = IouTracker(), ActionReader()
@@ -112,6 +124,7 @@ class Engine:
                     camera = None
                 with self._changed:
                     self._frame, self.fps = None, 0.0
+                    self._live = {"seen": []}
                     self._jpeg = _encode(np.zeros((480, 640, 3), np.uint8))
                     self._sequence += 1
                     self._changed.notify_all()
@@ -140,19 +153,20 @@ class Engine:
                 if not self._reconnect:
                     self._fail("The camera stopped sending pictures. Check its cable.")
                 continue
-            view = frame.copy()
+            scale = max(1.0, VIEW_WIDTH / frame.shape[1])
+            view = cv2.resize(frame, None, fx=scale, fy=scale) if scale > 1 else frame.copy()
+            live = {"seen": []}
             try:
                 now = time.perf_counter()
                 self._raw = frame
                 tracks = tracker.update(self._detect(frame), now)
                 actions.update(tracks, now)
                 self._name_poses(tracks)
-                draw_tracks(view, tracks)
                 self._follow_hand(tracks, now)
-                if self.recorder and self.recorder.active:
-                    draw_status(view, self.recorder.message)
-                elif now < self._message_until:
-                    draw_status(view, self.gesture_message)
+                draw_tracks(view, tracks, scale)
+                live = self._describe(tracks, now)
+                if live["hold"]:
+                    draw_hold(view, main_hand(tracks), live["hold"], scale)
             except Exception as error:  # keep the camera alive and show why
                 self.error = f"Recognition failed: {error}"
                 self.enabled = set()
@@ -163,7 +177,7 @@ class Engine:
             previous = now
             jpeg = _encode(view)
             with self._changed:
-                self._frame, self._jpeg = frame, jpeg
+                self._frame, self._jpeg, self._live = frame, jpeg, live
                 self._sequence += 1
                 self._changed.notify_all()
         if camera is not None:
@@ -183,6 +197,26 @@ class Engine:
             if track.detection.label == "hand":
                 if name := self.commands.match(track.detection.points):
                     track.detection.info["gesture"] = name
+
+    def _describe(self, tracks: list, now: float) -> dict:
+        hand, recorder = main_hand(tracks), self.recorder
+        gesture = hand.detection.info.get("gesture") if hand else None
+        recording = bool(recorder and recorder.active)
+        useful = self.gesture_control and self.commands.action(gesture)["kind"] != "none"
+        return {
+            "seen": [
+                {"label": t.detection.label, "doing": next(iter(t.detection.info.values()), None)}
+                for t in tracks
+            ],
+            "hand": normalize(hand.detection.points).round(3).tolist() if hand else None,
+            "gesture": gesture,
+            "hold": self._gestures.progress(now) if hand and useful and not recording else 0,
+            "message": self.gesture_message if now < self._message_until else "",
+            "recording": recording and {
+                "seconds": recorder.seconds_left(now), "percent": recorder.percent,
+                "message": recorder.message,
+            },
+        }
 
     def _follow_hand(self, tracks: list, now: float) -> None:
         """Record the hand, or do what its gesture asks for."""
@@ -231,7 +265,9 @@ class Engine:
         with self._changed:
             self.error = message
             self.fps = 0.0
-            self._frame = None
+            self._frame, self._live = None, {"seen": []}
+            self._sequence += 1
+            self._changed.notify_all()
 
 
 def _encode(image: np.ndarray) -> bytes:

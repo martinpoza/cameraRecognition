@@ -78,6 +78,13 @@ class Dataset:
         self.label_path(photo).unlink(missing_ok=True)
         self.image_path(photo).unlink(missing_ok=True)
 
+    def cover(self) -> dict | None:
+        """A photo that shows the object, and where it is in it."""
+        for path in sorted(self.labels.glob("*.txt")):
+            if path.stat().st_size:
+                return {"photo": path.stem, "box": self.boxes(path.stem)[0]}
+        return None
+
     def counts(self) -> tuple[int, int]:
         """Photos with the object, and photos without it."""
         sizes = [p.stat().st_size for p in self.labels.glob("*.txt")]
