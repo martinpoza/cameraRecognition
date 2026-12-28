@@ -33,6 +33,7 @@
       <div id="live-tools" class="tools">
         <span class="soft">Look for</span>
         <div id="detectors" role="group" aria-label="Look for"></div>
+        <button id="add-object">+ Add object</button>
         <button id="gesture-control" class="toggle">Commands</button>
       </div>
       <div id="label-tools" class="tools" hidden>
@@ -47,9 +48,8 @@
 
     <aside>
       <div class="modes" role="group" aria-label="What to teach">
-        <span>Teach it</span>
-        <button data-mode="command">a command</button>
-        <button data-mode="object">an object</button>
+        <button data-mode="object">Objects</button>
+        <button data-mode="command">Hand commands</button>
       </div>
 
       <div id="command-panel" hidden>
@@ -86,10 +86,10 @@
 
       <div id="object-panel" hidden>
         <form id="new-object">
-          <label for="new-name">Name a thing it should recognise</label>
+          <label for="new-name">Add a new object to recognise</label>
           <div class="line">
             <input id="new-name" placeholder="pen" maxlength="40" autocomplete="off">
-            <button>Add</button>
+            <button class="primary">Add</button>
           </div>
         </form>
         <div id="objects" class="poses"></div>

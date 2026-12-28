@@ -53,7 +53,7 @@ geometry on the detected points, so they need no training.
 ## Teach it a command
 
 A command is a hand pose you hold, or a movement you make, that does something. Start the
-web page and choose **a command**:
+web page and choose **Hand commands**:
 
 ```powershell
 .venv\Scripts\python -m camerarec.web --source 1
@@ -93,7 +93,7 @@ Everything happens on a local web page: watch the camera, label photos and train
 
 The first command is only needed once. The page opens at <http://localhost:8000>.
 
-1. Choose **Object** and add its name, such as `pen`.
+1. Choose **Objects** (or **+ Add object** under the camera) and add its name, such as `pen`.
 2. **Photos**: press `Space`, drag a tight box around the object, press `Enter`. If the
    object is not in the picture, press `N` instead.
    You can also press **Upload** to label JPG, PNG or WebP files, several at once.

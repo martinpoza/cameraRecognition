@@ -6,12 +6,8 @@ from camerarec.gestures import example
 from camerarec.types import Detection, Track
 
 
-@pytest.mark.parametrize("has_font", [True, False])
 @pytest.mark.parametrize("corner", [(-50, -50), (100, 80), (310, 230), (900, 900)])
-def test_drawing_works_anywhere_and_without_the_font(monkeypatch, tmp_path, corner, has_font):
-    if not has_font:
-        monkeypatch.setenv("WINDIR", str(tmp_path))
-    overlay._letters.cache_clear()
+def test_drawing_works_anywhere(corner):
     frame = np.zeros((240, 320, 3), np.uint8)
     points = example("victory") * 30 + corner
     body = np.full((17, 2), np.nan)
@@ -26,4 +22,9 @@ def test_drawing_works_anywhere_and_without_the_font(monkeypatch, tmp_path, corn
     overlay.draw_tracks(frame, tracks)
     overlay.draw_hold(frame, tracks[0], 0.5)
     assert frame.any() == (corner != (900, 900))  # that one is outside the picture
-    overlay._letters.cache_clear()
+
+
+def test_boxes_have_the_colour_of_their_label():
+    frame = np.zeros((240, 320, 3), np.uint8)
+    overlay.draw_tracks(frame, [Track(1, Detection("cup", 0.9, (100, 100, 200, 200)), 0, 0)])
+    assert tuple(frame[100, 105]) == overlay.color_for("cup")

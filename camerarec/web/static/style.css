@@ -1,5 +1,5 @@
 /* Black with one ember, whose light follows the hand in front of the camera.
-   Hands are drawn in five close shades of it, the same as in overlay.py. */
+   Hands on the page are drawn in five close shades of it. The video has its own colours. */
 @font-face { font-family: Eras; font-weight: 300; src: local('Eras Light ITC'); }
 @font-face { font-family: Eras; font-weight: 400; src: local('Eras Medium ITC'); }
 @font-face { font-family: Eras; font-weight: 600; src: local('Eras Demi ITC'); }
@@ -74,11 +74,11 @@ main { display: grid; grid-template-columns: minmax(0, calc((100dvh - 224px) * 4
 .toggle[aria-pressed=true]::before { background: var(--ember); border-color: var(--ember); }
 #gesture-control { margin-left: auto; }
 
-/* What to teach: one sentence with two endings. */
-.modes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .3em; padding: 4px 0 16px; font-size: clamp(24px, 2.2vw, 34px); line-height: 1.2; font-weight: 300; letter-spacing: -.01em; }
-.modes button { padding: 0; border: 0; border-radius: 0; letter-spacing: inherit; color: var(--soft); }
+/* What to teach. */
+.modes { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
+.modes button { padding: 10px 8px 14px; border: 0; border-radius: 0; font-size: clamp(17px, 1.6vw, 22px); white-space: nowrap; line-height: 1.2; color: var(--soft); }
 .modes button:hover { color: var(--ink); }
-.modes button[aria-pressed=true] { color: var(--ember); font-weight: 400; }
+.modes button[aria-pressed=true] { color: var(--ember); box-shadow: inset 0 -3px 0 var(--ember); }
 h2 { font-size: 26px; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
 aside header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 

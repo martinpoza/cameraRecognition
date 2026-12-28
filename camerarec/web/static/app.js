@@ -630,6 +630,11 @@ for (const button of document.querySelectorAll("[data-mode]")) {
     refresh();
   };
 }
+$("add-object").onclick = () => {
+  document.querySelector('[data-mode="object"]').click();
+  showMode();
+  $("new-name").focus();
+};
 $("gallery").ontoggle = () => refresh();
 $("remove-object").onclick = () => {
   const name = current;
