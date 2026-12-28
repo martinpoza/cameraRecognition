@@ -4,7 +4,7 @@ const canvas = $("canvas");
 const pen = canvas.getContext("2d");
 
 let status = null;
-let current = localStorage.getItem("object") || ""; // object being taught
+let current = "";     // object whose photos and training are open, if any
 let added = [];       // objects named in this session that have no photos yet
 let shot = null;      // {id, image} while labelling a frozen picture
 let boxes = [];       // [x1, y1, x2, y2] from 0 to 1
@@ -107,13 +107,14 @@ function info() {
 
 function showObject() {
   const names = [...new Set([...status.objects.map((o) => o.name), ...added])].sort();
-  if (!names.includes(current)) current = names[0] || "";
+  if (!names.includes(current)) current = "";
   $("object-work").hidden = !current;
   $("object-name").textContent = current;
   const counts = info();
   fillSheet("with", counts.with, 150);
   fillSheet("without", counts.without, 40);
-  const key = JSON.stringify([current, names, status.objects.map((o) => [o.cover, o.with, Boolean(o.model)])]);
+  const key = JSON.stringify([current, names, status.objects.map((o) => [o.cover, o.with, Boolean(o.model)]),
+    status.training_active && [status.training.object, status.training.percent]]);
   if (key !== objectsKey) {
     objectsKey = key;
     $("objects").replaceChildren(...names.map(objectTile));
@@ -164,8 +165,9 @@ function objectTile(name) {
     };
     image.src = `/photos/${name}/${photo}.jpg`;
   }
-  const detail = object?.model ? "Trained" : `${object?.with || 0} photos`;
-  return tile(name, detail, crop, name === current, () => { choose(name); refresh(); });
+  const training = status.training_active && status.training.object === name;
+  const detail = training ? `Training ${status.training.percent ?? 0}%` : object?.model ? "Trained" : `${object?.with || 0} photos`;
+  return tile(name, detail, crop, name === current, () => { choose(name === current ? "" : name); refresh(); });
 }
 
 function showTraining() {
@@ -177,8 +179,9 @@ function showTraining() {
   $("remove-object").disabled = active;
   $("train").disabled = !current || missing > 0;
   $("train").textContent = !current ? "Train" : counts.model ? `Train ${current} again` : `Train ${current}`;
-  $("train-cancel").hidden = !active;
-  $("train-bar").hidden = $("train-percent").hidden = !active;
+  const mine = active && job.object === current; // the tile tells about the others
+  $("train-cancel").hidden = !mine;
+  $("train-bar").hidden = $("train-percent").hidden = !mine;
   // Trainings started before percentages were reported only give their round.
   const percent = job.percent ?? Math.min(99, Math.floor((100 * (job.epoch || 0)) / (job.epochs || 1)));
   if (active) {
@@ -189,7 +192,11 @@ function showTraining() {
   document.title = active ? `${percent}% trained - cameraRecognition` : "cameraRecognition";
   let text = "";
   const failed = !active && job.state === "failed" && job.object === current;
-  if (active) {
+  if (!current) {
+    text = $("objects").children.length ? "" : "Name the thing you want it to recognise.";
+  } else if (active && !mine) {
+    text = `Wait until ${job.object} is trained to train this one.`;
+  } else if (active) {
     if (job.state === "training") {
       const left = job.seconds_left < 60 ? "less than a minute" : `about ${Math.ceil(job.seconds_left / 60)} min`;
       text = `Training ${job.object}: round ${job.epoch} of ${job.epochs}, ${left} left. Keep the laptop plugged in and open.`;
@@ -198,8 +205,6 @@ function showTraining() {
     }
   } else if (failed) {
     text = `Training failed: ${job.error}`;
-  } else if (!current) {
-    text = "Name the thing you want it to recognise.";
   } else if (missing > 0) {
     text = `Take ${missing} more photos with the ${current} to unlock this. 150 gives much better results.`;
   } else if (counts.model) {
@@ -648,7 +653,6 @@ $("remove-object").onclick = () => {
 
 function choose(name) {
   current = name;
-  localStorage.setItem("object", name);
   if (shot) setLabelling(false);
 }
 $("new-object").onsubmit = (event) => {

@@ -100,6 +100,8 @@ The first command is only needed once. The page opens at <http://localhost:8000>
 3. **Train**: press the button. When it finishes, the camera starts recognising the
    object.
 
+Click an object to open its photos and training, and click it again to close them.
+
 **Remove** takes an object off the page. Its photos and model are moved to `data/_removed/`
 and `models/custom/_removed/`, not deleted.
 
