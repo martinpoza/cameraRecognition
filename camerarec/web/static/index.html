@@ -25,6 +25,7 @@
       <div class="picture">
         <img id="live" src="/stream" alt="Live camera">
         <canvas id="canvas" hidden></canvas>
+        <svg id="zone-canvas" role="img" aria-label="The zone being drawn" hidden></svg>
         <p id="count" hidden></p>
         <p id="message" hidden></p>
         <p id="camera-off" hidden>The camera is off while training. You can unplug it.</p>
@@ -50,6 +51,7 @@
       <div class="modes" role="group" aria-label="What to teach">
         <button data-mode="object">Objects</button>
         <button data-mode="command">Hand commands</button>
+        <button data-mode="zone">Zones</button>
       </div>
 
       <div id="command-panel" hidden>
@@ -82,6 +84,45 @@
           </div>
         </section>
         <div id="poses" class="poses"></div>
+      </div>
+
+      <div id="zone-panel" hidden>
+        <div id="zone-start">
+          <p class="soft">Mark a place on the camera and get told when something enters, leaves or crosses it.</p>
+          <div class="tools">
+            <button id="new-area" class="primary">+ Area</button>
+            <button id="new-line" class="primary">+ Line</button>
+          </div>
+        </div>
+        <form id="zone-form" hidden>
+          <header><h2 id="zone-title"></h2><button id="zone-close" type="button">Close</button></header>
+          <p id="zone-hint" class="soft"></p>
+          <div>
+            <label for="zone-name">Name</label>
+            <input id="zone-name" maxlength="30" autocomplete="off">
+          </div>
+          <div>
+            <label for="zone-label">Watch for</label>
+            <select id="zone-label"></select>
+          </div>
+          <div>
+            <label for="zone-when">Tell me when it</label>
+            <select id="zone-when"></select>
+          </div>
+          <div>
+            <span class="label">And also</span>
+            <div id="zone-action"></div>
+          </div>
+          <div class="tools">
+            <button id="zone-save" class="primary">Save zone</button>
+            <button id="zone-delete" type="button" class="danger">Delete</button>
+          </div>
+          <section id="zone-history">
+            <header><h3>What happened</h3><button id="zone-clear" type="button">Clear</button></header>
+            <ul id="zone-events"></ul>
+          </section>
+        </form>
+        <div id="zones" class="poses"></div>
       </div>
 
       <div id="object-panel" hidden>
@@ -122,5 +163,6 @@
   <div id="toast" role="status" hidden></div>
   <script src="/static/hand.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/zones.js"></script>
 </body>
 </html>

@@ -225,3 +225,23 @@ def test_removed_object_is_hidden_but_its_files_are_kept(web, tmp_path):
     kept, = (tmp_path / "custom" / "_removed").glob("pen-*.onnx")
     assert kept.read_bytes() == b"model"
     assert not list((tmp_path / "custom").glob("*.onnx"))
+
+
+def test_zones_can_be_made_changed_and_deleted(web):
+    zone = {
+        "name": "desk", "kind": "area", "label": "person", "when": "in",
+        "points": [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]], "action": {"kind": "sound"},
+    }
+    assert web.post("/api/zones", json=zone).status_code == 200
+    assert web.post("/api/zones", json=zone).status_code == 400  # the name is taken
+    assert web.post("/api/zones", json=zone | {"when": "out", "replace": True}).status_code == 200
+    saved, = web.get("/api/status").json["zones"]
+    assert saved["when"] == "out" and saved["action"]["kind"] == "sound"
+    assert web.post("/api/zones", json=zone | {"name": "x", "label": "unicorn"}).status_code == 400
+    bad = {"kind": "open", "value": "C:/Windows/System32/cmd.exe"}
+    assert web.post("/api/zones", json=zone | {"name": "x", "action": bad}).status_code == 400
+    names = web.get("/api/watchable").json
+    assert "person" in names and len(names) == len(set(names))
+    assert web.delete("/api/zones/history", json={"name": "desk"}).status_code == 200
+    assert web.delete("/api/zones", json={"name": "desk"}).status_code == 200
+    assert web.delete("/api/zones", json={"name": "desk"}).status_code == 400

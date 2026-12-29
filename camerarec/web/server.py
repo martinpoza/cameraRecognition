@@ -12,9 +12,11 @@ from flask import Flask, Response, abort, jsonify, request, send_file
 from .. import desktop
 from ..commands import check_command_name
 from ..dataset import Dataset, check_name, list_objects, remove_object
-from ..detectors import BUILT_IN, available_detectors
+from ..detectors import BUILT_IN, available_detectors, detectors_for
+from ..detectors.objects import COCO_LABELS
 from ..gestures import GESTURES
 from ..models import CUSTOM_DIR
+from ..zones import check_zone
 from .engine import Engine
 from .training import TrainingJob
 
@@ -91,7 +93,7 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
             )
         recorder, book = engine.recorder, engine.commands
         return jsonify(
-            commands=book.describe_all(),
+            commands=book.describe_all(), zones=engine.zones.describe_all(),
             recording=recorder and {
                 "name": recorder.name, "state": recorder.state,
                 "percent": recorder.percent, "message": recorder.message,
@@ -161,6 +163,32 @@ def create_app(engine: Engine, job: TrainingJob) -> Flask:
     def cancel_recording():
         if engine.recorder:
             engine.recorder.cancel()
+        return jsonify(ok=True)
+
+    @app.get("/api/watchable")
+    def watchable():
+        """What a zone can watch for: your own objects first."""
+        own = [name for name in available_detectors() if name not in BUILT_IN]
+        return jsonify(list(dict.fromkeys([*own, "person", "face", "hand", *sorted(COCO_LABELS)])))
+
+    @app.post("/api/zones")
+    def save_zone():
+        data = body()
+        zone = check_zone(data)
+        if not detectors_for(zone["label"]) & available_detectors().keys():
+            raise ValueError(f"Nothing here can recognise '{zone['label']}'. Train it first")
+        zone["action"] = desktop.check_action(data.get("action"))
+        engine.add_zone(zone, replace=bool(data.get("replace")))
+        return jsonify(ok=True)
+
+    @app.delete("/api/zones")
+    def delete_zone():
+        engine.zones.delete(body().get("name"))
+        return jsonify(ok=True)
+
+    @app.delete("/api/zones/history")
+    def clear_zone_history():
+        engine.zones.clear(body().get("name"))
         return jsonify(ok=True)
 
     @app.delete("/api/objects/<name>")

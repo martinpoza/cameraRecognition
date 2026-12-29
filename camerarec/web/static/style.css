@@ -75,7 +75,7 @@ main { display: grid; grid-template-columns: minmax(0, calc((100dvh - 224px) * 4
 #gesture-control { margin-left: auto; }
 
 /* What to teach. */
-.modes { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
+.modes { display: grid; grid-template-columns: auto auto auto; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
 .modes button { padding: 10px 8px 14px; border: 0; border-radius: 0; font-size: clamp(17px, 1.6vw, 22px); white-space: nowrap; line-height: 1.2; color: var(--soft); }
 .modes button:hover { color: var(--ink); }
 .modes button[aria-pressed=true] { color: var(--ember); box-shadow: inset 0 -3px 0 var(--ember); }
@@ -122,6 +122,22 @@ aside header { display: flex; align-items: center; justify-content: space-betwee
 .trail { fill: none; stroke: var(--ember); stroke-linecap: round; }
 .ghost { opacity: .22; }
 .ghost circle, .ghost .halo { display: none; }
+
+/* Zones */
+#zone-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+#zone-canvas .shape { fill: rgb(255 106 43 / .22); stroke: var(--ember); stroke-width: 3; vector-effect: non-scaling-stroke; }
+#zone-canvas circle { fill: var(--ink); stroke: var(--ember); stroke-width: 3; vector-effect: non-scaling-stroke; cursor: grab; }
+#zone-start, #zone-form { display: grid; gap: 14px; }
+#zone-start .primary { min-width: 120px; }
+#zones { padding-top: 20px; }
+#zone-name { font-size: 24px; }
+#zone-history { border-top: 1px solid var(--line); padding-top: 8px; }
+#zone-history h3 { margin: 0; font-size: 18px; font-weight: 400; }
+#zone-events { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 14px; }
+#zone-events li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
+#zone-events time { color: var(--soft); font-variant-numeric: tabular-nums; }
+.map { background: #241c17; }
+.map .shape { fill: rgb(255 106 43 / .2); stroke: var(--ember); stroke-width: 2.5; stroke-linejoin: round; }
 
 /* Objects */
 .line { display: flex; align-items: end; gap: 12px; }

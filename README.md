@@ -125,13 +125,33 @@ It fine-tunes SSDLite MobileNetV3, which already knows 80 objects, so it needs f
 photos than starting from zero. The result is exported to ONNX in `models/custom/`, and
 the test runs on that exported file, exactly as the app uses it.
 
+## Zones
+
+A zone is a place on the picture that notices what enters, leaves or crosses it. On the web
+page, choose **Zones**:
+
+1. Press **+ Area** and drag a box on the camera, then drag its corners to fit the place. Or
+   press **+ Line** and drag a line, such as across a door. Its arrow points to what counts
+   as in.
+2. Choose what to watch for (a person, a face, a hand, an everyday object or one you
+   trained) and when it should tell you.
+3. Optionally, choose something else to do: a warning sound, a photo, a shortcut...
+
+The camera shows how many are inside each area, and how many crossed each line today. Click
+a zone to change it or to see what happened in it.
+
+A thing is where the middle of its box is. Areas count what is inside instead of following
+ids, so losing something for a moment is not taken as leaving: entering takes 0.4 seconds to
+count and leaving 1.5. Something must go a little past a line to count, so trembling on it
+does not. The rules are in `camerarec/zones.py`.
+
 ## How it works
 
 ```
 source  ->  detectors  ->  tracker  ->  overlay
 webcam      objects        stable ids   boxes and info
 phone       faces          actions      skeletons
-video       pose, hands    gestures
+video       pose, hands    gestures     zones
             your own
 ```
 
@@ -146,7 +166,8 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
 - [x] **v0.3** Body pose with actions, and hand gestures that control the computer
 - [x] **v0.4** Record your own hand poses and choose what each one does
 - [x] **v0.5** Record hand movements as commands too
-- [ ] **v0.6** Zones, events, history and charts
+- [x] **v0.6** Zones that tell when something enters, leaves or crosses, with a history
+- [ ] Charts of what happened in each zone
 - [ ] **v0.7** Recognise enrolled people by face, with their consent
 - [ ] **v0.8** Recognise enrolled people by the way they walk (gait)
 
@@ -160,12 +181,15 @@ register it in `camerarec/detectors/__init__.py`. Models you train are found aut
   and can be missed. Volume, music and shortcuts only work on Windows.
 - Faces are detected, not identified.
 - Tracking uses box overlap only, so ids can change after a long occlusion or
-  very fast movement.
+  very fast movement. A line can then miss a crossing.
+- Zones stay fixed on the picture: if the camera moves, draw them again.
 
 ## Privacy
 
 Frames are processed on your computer and are only stored when you press `S`, use
-`--output` or save a training photo. The web page only accepts connections from this
+`--output`, save a training photo, or choose saving a photo for a command or zone. The
+history of a zone is only text (time, zone, and what entered or left), in
+`data/zone-events.jsonl`; **Clear** on the page deletes it. The web page only accepts connections from this
 computer. The `captures/` and `data/` folders are ignored by Git.
 
 ## Tests

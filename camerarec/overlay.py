@@ -69,6 +69,42 @@ def draw_trail(frame: np.ndarray, trail: np.ndarray, scale: float = 1.0) -> None
         cv2.line(frame, a, b, color_for("hand"), width, cv2.LINE_AA)
 
 
+def draw_zones(frame: np.ndarray, zones: list[dict], active: set[str], scale: float = 1.0) -> None:
+    """Areas and lines, with their counts. The active ones, where something just happened, glow."""
+    size = frame.shape[1::-1]
+    for zone in zones:
+        color = color_for(zone["label"])
+        points = (np.array(zone["points"]) * size).round().astype(np.int32)
+        glow = zone["name"] in active
+        if zone["kind"] == "area":
+            x, y, w, h = cv2.boundingRect(points)
+            part = frame[y : y + h, x : x + w]
+            filled = cv2.fillPoly(part.copy(), [points - (x, y)], color)
+            part[:] = cv2.addWeighted(filled, 0.4 if glow else 0.12, part, 0.6 if glow else 0.88, 0)
+            text = f"{zone['name']}: {zone['inside']}"
+            left, top = points[points.sum(axis=1).argmin()]
+        else:
+            start, end = points
+            middle, along = (start + end) / 2, end - start
+            towards = np.array((-along[1], along[0])) / max(1, np.linalg.norm(along))
+            tip = (middle + towards * 28 * scale).round().astype(int)
+            cv2.arrowedLine(
+                frame, tuple(map(int, middle)), tuple(map(int, tip)), color,
+                round(2 * scale), cv2.LINE_AA, tipLength=0.35,
+            )
+            text = f"{zone['name']}: {zone['in']} in, {zone['out']} out"
+            left, top = start
+        width = round((4 if glow else 2) * scale)
+        cv2.polylines(frame, [points], zone["kind"] == "area", color, width, cv2.LINE_AA)
+        letters, weight, pad = 0.45 * scale, max(1, int(scale)), round(5 * scale)
+        (w, h), _ = cv2.getTextSize(text, FONT, letters, weight)
+        left = max(0, min(int(left), size[0] - w - 2 * pad))
+        top = max(0, min(int(top), size[1] - h - 2 * pad))
+        corner = (left + w + 2 * pad, top + h + 2 * pad)
+        cv2.rectangle(frame, (left, top), corner, (20, 20, 20), cv2.FILLED)
+        cv2.putText(frame, text, (left + pad, top + h + pad), FONT, letters, color, weight, cv2.LINE_AA)
+
+
 def draw_status(frame: np.ndarray, text: str) -> None:
     height = frame.shape[0]
     width = cv2.getTextSize(text, FONT, 0.5, 1)[0][0]

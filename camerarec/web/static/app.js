@@ -13,7 +13,7 @@ let busy = false;
 let uploads = [];     // chosen files still waiting to be labelled
 let uploadTotal = 0;
 let galleryKey = "";
-let mode = localStorage.getItem("mode") || "command"; // what is being taught: object or command
+let mode = localStorage.getItem("mode") || "command"; // open tab: object, command or zone
 let kind = localStorage.getItem("kind") || "pose";    // kind of command: pose or movement
 let commandsKey = "";
 let objectsKey = "";
@@ -71,6 +71,7 @@ async function refresh() {
   showObject();
   showTraining();
   showCommands();
+  showZones();
   await showGallery();
 }
 
@@ -80,6 +81,7 @@ function showMode() {
   }
   $("object-panel").hidden = mode !== "object";
   $("command-panel").hidden = mode !== "command";
+  $("zone-panel").hidden = mode !== "zone";
 }
 
 function showDetectors() {
@@ -374,6 +376,7 @@ document.onkeydown = (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.matches("input, select")) return;
   if (event.target.matches("summary")) return;
+  if (event.key === "Escape" && draft) return closeZone();
   if (!shot && event.key === " " && mode === "object" && !$("take").disabled) act(takePhoto);
   else if (shot && event.key === "Enter") save();
   else if (shot && event.key.toLowerCase() === "n") saveEmpty();
@@ -385,10 +388,11 @@ document.onkeydown = (event) => {
 // ---- Commands ----
 
 const ACTIONS = [
-  ["none:", "Nothing, only show its name"],
+  ["none:", "Nothing, only show it on the camera"],
   ["volume:up", "Volume up"], ["volume:down", "Volume down"], ["volume:mute", "Mute"],
   ["media:play", "Play or pause"], ["media:next", "Next song"], ["media:previous", "Previous song"],
   ["photo:", "Save a photo in captures"],
+  ["sound:", "Play a warning sound"],
   ["keys:", "Press a keyboard shortcut…"],
   ["open:", "Open a website or program…"],
 ];
@@ -632,6 +636,7 @@ for (const button of document.querySelectorAll("[data-mode]")) {
     mode = button.dataset.mode;
     localStorage.setItem("mode", mode);
     if (shot) setLabelling(false);
+    closeZone();
     refresh();
   };
 }
@@ -681,4 +686,4 @@ async function poll() {
   if (!busy) await refresh();
   setTimeout(poll, 1000);
 }
-poll();
+// zones.js, loaded next, starts it.

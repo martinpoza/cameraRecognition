@@ -1,7 +1,8 @@
 """What a gesture can do on this computer: volume, music, shortcuts, open things.
+Zones can do the same.
 
-An action is {"kind": ..., "value": ...}. The kinds are none, photo, volume, media,
-keys and open.
+An action is {"kind": ..., "value": ...}. The kinds are none, photo, sound, volume,
+media, keys and open.
 """
 
 import os
@@ -55,7 +56,7 @@ def check_action(action: object) -> dict:
     if not isinstance(action, dict):
         raise ValueError("Choose what the command does")
     kind, value = action.get("kind"), str(action.get("value") or "").strip()
-    if kind in ("none", "photo"):
+    if kind in ("none", "photo", "sound"):
         return {"kind": kind, "value": ""}
     if (kind == "volume" and value in VOLUME) or (kind == "media" and value in MEDIA):
         return {"kind": kind, "value": value}
@@ -83,9 +84,21 @@ def press(keys: list[int]) -> None:
         send(key, 0, int(key in EXTENDED) | 2, 0)
 
 
+def play_sound() -> None:
+    """The warning sound of Windows. It does not wait for it to end."""
+    if sys.platform != "win32":
+        raise OSError("Sounds only work on Windows")
+    import winsound
+
+    winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
+
+
 def run(action: dict) -> str:
     """Do it, and return a short text saying what was done. Photos are not done here."""
     kind, value = action["kind"], action["value"]
+    if kind == "sound":
+        play_sound()
+        return "Played a sound"
     if kind == "volume":
         press([VOLUME[value]])
         return "Mute" if value == "mute" else f"Volume {value}"

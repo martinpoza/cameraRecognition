@@ -11,7 +11,7 @@ from .base import Detector
 from .custom import CustomDetector
 from .faces import FaceDetector
 from .hands import HandDetector
-from .objects import ObjectDetector
+from .objects import COCO_LABELS, ObjectDetector
 from .pose import PoseDetector
 
 
@@ -37,6 +37,15 @@ def available_detectors() -> dict[str, Callable[[], Detector]]:
         if path.stem not in BUILT_IN
     }
     return BUILT_IN | custom
+
+
+def detectors_for(label: str) -> set[str]:
+    """Names of the detectors that can find this. Any one of them is enough."""
+    if label == "person":
+        return {"objects", "pose"}
+    return {{"face": "faces", "hand": "hands"}.get(
+        label, "objects" if label in COCO_LABELS else label
+    )}
 
 
 def detect_all(detectors: dict[str, Detector], frame: np.ndarray) -> list[Detection]:

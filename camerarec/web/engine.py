@@ -10,19 +10,22 @@ import numpy as np
 from .. import dataset, desktop
 from ..actions import ActionReader
 from ..commands import CommandBook, MovementRecorder, Recorder
-from ..detectors import available_detectors, detect_all
+from ..detectors import available_detectors, detect_all, detectors_for
 from ..gestures import GestureControl, main_hand, normalize
 from ..models import PROJECT_DIR
 from ..movements import MovementReader
-from ..overlay import draw_hold, draw_tracks, draw_trail
+from ..overlay import draw_hold, draw_tracks, draw_trail, draw_zones
 from ..source import FrameSource
 from ..tracker import IouTracker
+from ..zones import ZoneBook
 
 CAPTURES_DIR = PROJECT_DIR / "captures"
 # After a movement command, the hand going back must not count as another movement.
 MOVEMENT_PAUSE = 1.2
 # While a hand may be moving, the other detectors only look at one of this many pictures.
 REST = 4
+GLOW = 1.0  # how long a zone glows after something happens in it
+ZONE_REST = 5.0  # seconds before a zone acts again; it still counts and tells
 VOLUME_STEPS = 5  # per movement, as it cannot be held like a pose
 VIEW_WIDTH = 960  # the video is enlarged to this before drawing, so drawings are sharp
 
@@ -39,6 +42,8 @@ class Engine:
         self._message_until = 0.0  # when to stop showing it on the video
         self._gestures = GestureControl(self._perform)
         self.commands = CommandBook(dataset.DATA_DIR / "commands.json")
+        self.zones = ZoneBook(dataset.DATA_DIR)
+        self._zone_times: dict[str, tuple[float, float]] = {}  # last event, last action
         self.recorder: Recorder | MovementRecorder | None = None
         self._movements = MovementReader()
         self._movements_from = 0.0  # when movements count again
@@ -101,6 +106,13 @@ class Engine:
         recorder = MovementRecorder if movement else Recorder
         self.recorder = recorder(self.commands, name, action, time.perf_counter())
 
+    def add_zone(self, zone: dict, replace: bool) -> None:
+        self.zones.save(zone, replace)
+        self._zone_times.pop(zone["name"], None)
+        needed = detectors_for(zone["label"])
+        if not needed & self.enabled:
+            self.enabled = self.enabled | {min(needed & available_detectors().keys())}
+
     def latest_frame(self) -> np.ndarray | None:
         """The camera picture without boxes drawn on it."""
         with self._changed:
@@ -148,6 +160,7 @@ class Engine:
                 if camera is not None:
                     camera.close()
                 camera, tracker, actions = None, IouTracker(), ActionReader()
+                self.zones.restart()
                 try:
                     camera = FrameSource(self.source)
                 except RuntimeError as error:
@@ -176,6 +189,10 @@ class Engine:
                 actions.update(tracks, now)
                 self._name_poses(tracks)
                 self._follow_hand(tracks, now)
+                self._watch_zones(tracks, now, frame.shape[1::-1])
+                if self.zones.zones:
+                    recent = {n for n, (t, _) in self._zone_times.items() if now - t < GLOW}
+                    draw_zones(view, self.zones.describe_all(), recent, scale)
                 if self._reading_movements():
                     draw_trail(view, self._reader().trail, scale)
                 draw_tracks(view, tracks, scale)
@@ -296,8 +313,37 @@ class Engine:
         # A pose is held still, so a moving hand is not showing one.
         self._gestures.update(None if self._movements.active else gesture, now)
 
+    def _watch_zones(self, tracks: list, now: float, size: tuple[int, int]) -> None:
+        try:
+            happened = self.zones.update(
+                tracks, lambda label: detectors_for(label) & self.enabled, size, now
+            )
+        except OSError as error:  # a full disk must not stop the video
+            self._tell(f"Could not save what happened: {error.strerror}")
+            return
+        for zone, what in happened:
+            name = zone["name"]
+            _, acted = self._zone_times.get(name, (0, -ZONE_REST))
+            self._zone_times[name] = (now, acted)
+            if zone["when"] not in (what, "both"):
+                continue
+            words = {"in": "entered", "out": "left"}[what]
+            if zone["kind"] == "line":
+                words = f"went {what} through"
+            text = f"{zone['label']} {words} {name}"
+            if zone["action"]["kind"] != "none" and now - acted >= ZONE_REST:
+                self._zone_times[name] = (now, now)
+                self._do(zone["action"])
+                if zone["action"]["kind"] != "sound" or "not work" in self.gesture_message:
+                    text += f". {self.gesture_message}"
+            self._tell(text)
+
     def _perform(self, gesture: str) -> bool:
         action = self.commands.action(gesture)
+        self._do(action)
+        return action["kind"] == "volume" and action["value"] != "mute"
+
+    def _do(self, action: dict) -> None:
         if action["kind"] == "photo":
             self._save_photo()
         elif action["kind"] != "none":
@@ -305,7 +351,6 @@ class Engine:
                 self._tell(desktop.run(action))
             except OSError as error:
                 self._tell(f"That did not work: {error}")
-        return action["kind"] == "volume" and action["value"] != "mute"
 
     def _tell(self, message: str) -> None:
         self.gesture_message = message
